@@ -1,0 +1,351 @@
+<!-- Doom's Adventure on the admin page: the game's QR code for the guests to scan, and the scores so far (refreshed every
+     10 seconds while the window is open). Opened with the "Doom's Adventure" button at the top; any admin may open it. -->
+<style>
+  #gbFilters[hidden]{display:none}
+  #gbFilters{padding:14px;margin:0 0 14px;border:1px solid #405638;border-radius:10px;background:#101e0d}
+  #gbFilters p{margin:6px 0;color:#b9c8b2;font-size:13px}
+  .gb-filter-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+  #gbFilterRef{flex:1;min-width:170px}
+  #gbExcluded{max-height:60px;overflow:auto;overflow-wrap:anywhere}
+  #gbFilters{flex:0 1 auto;min-height:180px;max-height:65vh;overflow:auto}
+  .gb-filter-search{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+  #gbGuestSearch{flex:1;min-width:160px}
+  #gbGuestList{max-height:290px;overflow:auto;border-top:1px solid #405638}
+  .gb-guest{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #30452a}
+  .gb-guest-info{flex:1;min-width:0;overflow-wrap:anywhere}
+  .gb-guest-info strong{font-size:14px}.gb-guest-info small{display:block;font-size:12px;color:#b9c8b2}
+  .gb-guest-status{font-size:12px;color:#f4cb5c}.gb-guest-status.eligible{color:#b8f283}
+
+  .gb-head{flex-wrap:wrap}
+
+  .top .game-open{flex:none;border:1px solid rgba(166,224,112,.6);background:rgba(92,203,95,.14);color:var(--gold-hi);
+    font-family:Oswald,sans-serif;font-weight:500;font-size:15px;letter-spacing:.14em;text-transform:uppercase;padding:12px 18px;
+    -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  .top .game-open:hover{background:rgba(92,203,95,.24)}
+  dialog.gb{width:min(1180px,96vw);height:min(780px,92vh);max-height:92vh;padding:0;border-radius:18px;border:1px solid var(--line-strong);
+    background:#081109;color:var(--ink);overflow:hidden}
+  dialog.gb::backdrop{background:rgba(1,4,2,.72);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+  .gb-in{display:grid;grid-template-columns:minmax(300px,380px) 1fr;height:100%}
+  .gb-qr{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:28px 26px;text-align:center;
+    border-right:1px solid var(--line-strong);background:radial-gradient(ellipse at 50% 30%,rgba(92,203,95,.16),transparent 70%)}
+  .gb-qr .kicker{margin:0}
+  .gb-qr h3{margin:0;font-family:Anton,Oswald,sans-serif;font-weight:400;font-size:38px;letter-spacing:.04em;text-transform:uppercase;line-height:1}
+  .gb-code{width:100%;max-width:290px;padding:14px;border-radius:14px;background:#fff;box-shadow:0 0 40px rgba(92,203,95,.25)}
+  .gb-code canvas{display:block;width:100%;height:auto;image-rendering:pixelated}
+  .gb-qr p{margin:0;color:var(--muted);font-size:14px;line-height:1.5}
+  .gb-qr p b{color:var(--ink)}
+  .gb-url{display:flex;gap:8px;width:100%;max-width:330px}
+  .gb-url input{flex:1;min-width:0;font-size:12px}
+  .gb-acts{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+  .gb-acts a{color:var(--gold-hi);font-size:14px;align-self:center}
+  .gb-list{display:flex;flex-direction:column;min-height:0;padding:22px 26px}
+  .gb-head{display:flex;align-items:center;gap:16px}
+  .gb-head h3{margin:0;flex:1;font-family:Oswald,sans-serif;font-weight:500;font-size:20px;letter-spacing:.2em;text-transform:uppercase}
+  .gb-head span{color:var(--muted);font-size:14px}
+  .gb-x{width:38px;height:38px;border-radius:10px;font-size:16px;padding:0}
+  .gb-msg{margin:12px 0 0;color:#ffb6a4;font-size:14px}
+  .gb-table{flex:1;min-height:0;overflow:auto;margin-top:14px;border:1px solid var(--line-strong);border-radius:12px}
+  .gb-table table{width:100%;border-collapse:collapse;font-size:14px}
+  .gb-table th{position:sticky;top:0;z-index:1;padding:10px 12px;text-align:left;font-family:Oswald,sans-serif;font-weight:500;font-size:12px;
+    letter-spacing:.16em;text-transform:uppercase;color:var(--muted);background:#0c170d}
+  .gb-table td{padding:9px 12px;border-top:1px solid rgba(255,255,255,.06);vertical-align:middle}
+  .gb-table tr:nth-child(-n+3) td{background:rgba(212,173,85,.06)}
+  .gb-rank{width:48px;font-family:Anton,Oswald,sans-serif;font-size:20px;color:var(--muted)}
+  .gb-table tr:nth-child(-n+3) .gb-rank{color:var(--gold-hi)}
+  .gb-score{width:80px;font-family:Anton,Oswald,sans-serif;font-size:24px;color:var(--gold-hi)}
+  .gb-ok{color:#8fe07a;font-weight:700;margin-left:6px}
+  .gb-warn{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:999px;border:1px solid rgba(240,179,90,.6);color:#f0b35a;font-size:12px}
+  .gb-small{color:var(--muted);font-size:12.5px}
+  .gb-ref{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;color:var(--muted)}
+  .gb-none{margin:30px 0;text-align:center;color:var(--muted)}
+  .gb-table tr.gb-sep td{padding:14px 12px 8px;background:#0c170d;font-family:Oswald,sans-serif;font-size:12px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--muted)}
+  .gb-table tr.gb-test td{background:none;opacity:.6}
+  .gb-table tr.gb-test .gb-rank,.gb-table tr.gb-test .gb-score{color:var(--muted)}
+  .gb-tag{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:999px;border:1px solid var(--line-strong);color:var(--muted);font-size:12px}
+  .gb-reset{padding:9px 14px;font-size:13px}
+  .gb-reset[hidden]{display:none}
+  .gb-note{margin:12px 0 0;padding:10px 14px;border:1px solid rgba(166,224,112,.4);border-radius:10px;background:rgba(92,203,95,.08);
+    color:#cdeeb8;font-size:14px}
+  /* "Delete all the scores?" over the window */
+  .gb-ask{position:absolute;inset:0;z-index:5;display:grid;place-items:center;padding:20px;background:rgba(2,6,3,.74);
+    -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+  .gb-ask[hidden]{display:none}
+  .gb-ask-box{width:min(500px,100%);padding:26px 26px 22px;border-radius:16px;border:1px solid rgba(255,138,122,.5);background:#0d150e;
+    box-shadow:0 20px 60px rgba(0,0,0,.6)}
+  .gb-ask-box h4{margin:0 0 12px;font-family:Oswald,sans-serif;font-weight:500;font-size:24px;letter-spacing:.06em;color:#ffc4bb}
+  .gb-ask-box p{margin:0 0 10px;line-height:1.55;font-size:15px}
+  .gb-ask-box p.gb-small{font-size:13.5px}
+  .gb-ask-acts{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+  .gb-ask-acts button{padding:11px 18px}
+  .gb-testcode{font-size:12.5px!important}
+  .gb-testcode b{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em}
+  /* "Big QR code": only the code, as large as fits (for showing on a screen for the guests) */
+  dialog.gb.gb-big .gb-in{grid-template-columns:1fr}
+  dialog.gb.gb-big .gb-list{display:none}
+  dialog.gb.gb-big .gb-qr{border-right:0}
+  dialog.gb.gb-big .gb-code{max-width:min(500px,50vh)}
+  dialog.gb.gb-big .gb-qr h3{font-size:56px}
+  dialog.gb.gb-big .gb-testcode{display:none!important}   /* the guests see this screen: keep the test code off it */
+  @media (max-width:860px){ .gb-in{grid-template-columns:1fr;overflow:auto} .gb-qr{border-right:0} .gb-list{min-height:420px} }
+</style>
+
+<dialog class="gb" id="gb" aria-label="Doom's Adventure">
+  <div class="gb-in">
+    <div class="gb-qr">
+      <p class="kicker">Scan to play</p>
+      <h3>Doom's Adventure</h3>
+      <div class="gb-code"><canvas id="gbQr" width="8" height="8" aria-label="QR code of the game"></canvas></div>
+      <p>Scan and enter your <b>reservation number</b>. Eligible guests get <b>3 ranked games</b>; their highest score is submitted automatically. After that, play unlimited practice. Personal email users and the organizer's staff can play for fun only; their scores are not recorded.</p>
+      <p class="gb-testcode" id="gbTest" hidden></p>
+      <div class="gb-url"><input class="in" id="gbUrl" readonly aria-label="The game's link"><button class="ghost" id="gbCopy" type="button">Copy</button></div>
+      <div class="gb-acts">
+        <button class="ghost" id="gbBig" type="button">Big QR code</button>
+        <a id="gbLink" target="_blank" rel="noopener">Open the game</a>
+      </div>
+    </div>
+    <div class="gb-list">
+      <div class="gb-head">
+        <h3>Scores</h3>
+        <span id="gbCount">Loading…</span>
+        <button class="ghost" id="gbFilterToggle" type="button" aria-expanded="false">Prize filters</button>
+        <button class="danger gb-reset" id="gbReset" type="button" title="Start a new competition round" disabled>Reset scores</button>
+        <button class="ghost gb-x" id="gbClose" type="button" aria-label="Close">✕</button>
+      </div>
+      <section id="gbFilters" hidden aria-label="Prize filters">
+        <strong>Prize eligibility · both games</strong>
+        <p>Personal-email providers (including Gmail and Yahoo), missing or invalid emails, and the organizer's own addresses are automatically excluded. Only qualifying company emails can compete.</p>
+        <p><b>Prize exclusion only.</b> Guests, registrations and saved records are never deleted here.</p>
+        <div class="gb-filter-search"><input class="in" id="gbGuestSearch" type="search" placeholder="Search name, email, company or reservation" aria-label="Search prize guests"><select class="in" id="gbGuestState" aria-label="Filter by prize eligibility"><option value="all">All guests</option><option value="eligible">Eligible</option><option value="excluded">Excluded</option></select></div>
+        <p id="gbGuestCount" role="status"></p><div id="gbGuestList" aria-label="Guest prize eligibility"></div>
+        <label for="gbFilterRef">Or enter a reservation number</label>
+        <div class="gb-filter-actions"><input class="in" id="gbFilterRef" placeholder="SHOW-XXXXXX" autocomplete="off"><button class="danger" id="gbFilterExclude" type="button" disabled>Exclude guest</button><button class="ghost" id="gbFilterRestore" type="button" disabled>Restore guest</button></div>
+        <p>Restore removes a manual exclusion only; automatic email rules still apply. Saved records are kept.</p>
+        <p id="gbExcluded">Loading manual exclusions…</p><p id="gbFilterStatus" role="status" aria-live="polite"></p>
+      </section>
+      <p class="gb-small" id="gbResetHelp" hidden>Reset permission could not be confirmed. Sign in again or update the backend.</p>
+      <p class="gb-msg" id="gbMsg" hidden></p>
+      <p class="gb-note" id="gbNote" hidden></p>
+      <div class="gb-table">
+        <table>
+          <thead><tr><th>#</th><th>Score</th><th>Name</th><th>Reservation</th><th>Games</th><th>Submitted</th></tr></thead>
+          <tbody id="gbRows"></tbody>
+        </table>
+        <p class="gb-none" id="gbNone" hidden>No ranked guest scores yet. The highest score is submitted automatically after three ranked games.</p>
+      </div>
+    </div>
+  </div>
+  <div class="gb-ask" id="gbAsk" hidden>
+    <div class="gb-ask-box" role="alertdialog" aria-modal="true" aria-labelledby="gbAskTitle" aria-describedby="gbAskText">
+      <h4 id="gbAskTitle">Reset the competition?</h4>
+      <p id="gbAskText"></p>
+      <p class="gb-small">Existing records are archived in the past-games spreadsheet tab before the current scores are cleared.</p>
+      <p class="gb-msg" id="gbAskMsg" hidden></p>
+      <div class="gb-ask-acts">
+        <button class="ghost" id="gbAskNo" type="button">Cancel</button>
+        <button class="danger" id="gbAskYes" type="button">Yes, reset scores</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<script>
+(() => {   // its own scope; the admin page opens it with gameBoard.open(() => login)
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let login = null, timer = 0, busy = false, drawn = '', shown = null, canReset = false, resetting = false;
+  const link = () => (window.CFG && CFG.gameUrl) || '';
+
+  // The QR code (the qrcode-generator script loads in the background on the admin page: wait for it if needed).
+  function drawQr(url){
+    if (drawn === url) return;
+    const paint = () => {
+      if (typeof qrcode !== 'function') return false;
+      const q = qrcode(0, 'M'); q.addData(url); q.make();
+      const n = q.getModuleCount(), cell = 10, c = $('#gbQr'), g = c.getContext('2d');
+      c.width = c.height = n * cell;
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      g.fillStyle = '#07110a';
+      for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) g.fillRect(k * cell, r * cell, cell, cell);
+      drawn = url;
+      return true;
+    };
+    if (!paint()) { let tries = 0; const t = setInterval(() => { if (paint() || ++tries > 60) clearInterval(t); }, 150); }
+    $('#gbUrl').value = url;
+    $('#gbLink').href = url;
+  }
+
+  function load(){
+    if (busy || resetting || !login) return;
+    busy = true;
+    google.script.run
+      .withSuccessHandler(d => { busy = false; $('#gbMsg').hidden = true; show(d); })
+      .withFailureHandler(e => {
+        busy = false;
+        $('#gbMsg').textContent = 'Couldn’t load the scores: ' + String(e && e.message || e).replace(/^Exception:\s*/, '');
+        $('#gbMsg').hidden = false;
+      })
+      .getGameBoard(login());
+  }
+  function show(d){
+    shown = d;
+    $('#gbFilterExclude').disabled = $('#gbFilterRestore').disabled = d.canManagePrizes !== true || filterBusy;
+    renderPrizeGuests();
+    $('#gbExcluded').textContent = 'Manually excluded: ' + ((d.excludedRefs || []).join(', ') || 'none');
+    if (d.url) drawQr(d.url);
+    const list = d.players || [];
+    canReset = d.canReset === true;
+    $('#gbReset').disabled = !canReset || resetting;
+    $('#gbReset').title = canReset ? 'Start a new competition round' : 'Administrator reset permission required';
+    $('#gbResetHelp').hidden = canReset;
+    $('#gbCount').textContent = list.length + ' submitted' + (d.playing ? ' · ' + d.playing + ' playing, not submitted yet' : '');
+    let rank = 0, prev = null;
+    $('#gbRows').innerHTML = list.map((p, i) => {
+      if (p.score !== prev) { rank = i + 1; prev = p.score; }
+      return '<tr><td class="gb-rank">' + rank + '</td><td class="gb-score">' + p.score + '</td>' +
+        '<td>' + esc(p.name) + (p.company ? '<div class="gb-small">' + esc(p.company) + '</div>' : '') + '</td>' +
+        '<td class="gb-ref">' + esc(p.ref) + '</td>' +
+        '<td class="gb-small">' + (p.games || '') + '</td>' +
+        '<td class="gb-small">' + esc(p.at) + (p.ended ? '<br>' + esc(p.ended) : '') + '</td></tr>';
+    }).join('') + testRows(d);
+    $('#gbNone').hidden = list.length > 0;
+    $('#gbTest').hidden = !d.testCode;
+    if (d.testCode) $('#gbTest').innerHTML = 'Test code: <b>' + esc(d.testCode) + '</b> (best of three games, shown separately and never ranked; practice afterward until reset)';
+  }
+  // The test account's latest submitted scores (CONFIG.GAME_TEST_CODE), under the real scores and never ranked.
+  function testRows(d){
+    const t = (d.tests || []).slice().sort((a, b) => Number(b.score) - Number(a.score) || (Number(b.t) || 0) - (Number(a.t) || 0));
+    if (!t.length) return '';
+    return '<tr class="gb-sep"><td colspan="6">Test scores (code ' + esc(d.testCode) + ') · highest first · not ranked</td></tr>' + t.map(p =>
+      '<tr class="gb-test"><td class="gb-rank">–</td><td class="gb-score">' + p.score + '</td>' +
+      '<td>Test account<span class="gb-tag">test</span></td><td class="gb-ref">TEST</td>' +
+      '<td class="gb-small">' + (p.games || '') + '</td>' +
+      '<td class="gb-small">' + esc(p.at) + (p.ended ? '<br>' + esc(p.ended) : '') + '</td></tr>').join('');
+  }
+
+  /* ---------- Reset scores: asks "Delete all the scores?" first ---------- */
+  function ask(){
+    if (!canReset || resetting) return;
+    const d = shown || {}, n = (d.players || []).length, p = d.playing || 0, t = (d.tests || []).length, what = [];
+    if (n) what.push(n + (n === 1 ? ' submitted score' : ' submitted scores'));
+    if (p) what.push(p + (p === 1 ? ' guest' : ' guests') + ' still playing (not submitted)');
+    if (t) what.push('the test scores');
+    $('#gbAskText').textContent = 'This archives and clears ' + (what.length > 1 ? what.slice(0, -1).join(', ') + ' and ' + what[what.length - 1] : what[0] || 'the game data') +
+      '. Eligible reservations receive three new ranked games. Personal-email users and the organizer’s staff remain practice-only. This cannot be undone from here.';
+    $('#gbAskMsg').hidden = true;
+    $('#gbAskYes').disabled = false; $('#gbAskYes').textContent = 'Yes, reset scores';
+    $('#gbAsk').hidden = false;
+    $('#gbAskNo').focus();
+  }
+  const closeAsk = () => { $('#gbAsk').hidden = true; };
+  function reset(){
+    if (!canReset || resetting || !login) return;
+    resetting = true;
+    $('#gbReset').disabled = true;
+    const yes = $('#gbAskYes');
+    yes.disabled = true; yes.textContent = 'Resetting…';
+    google.script.run
+      .withSuccessHandler(r => {
+        resetting = false;
+        closeAsk();
+        $('#gbNote').textContent = r && r.games ? 'Competition reset. Previous records archived in “' + r.backup + '”.' : 'New competition round started.';
+        $('#gbNote').hidden = false;
+        const again = () => busy ? setTimeout(again, 300) : load();
+        again();
+      })
+      .withFailureHandler(e => {
+        resetting = false;
+        $('#gbReset').disabled = !canReset;
+        yes.disabled = false; yes.textContent = 'Yes, reset scores';
+        $('#gbAskMsg').textContent = 'Couldn’t reset the scores: ' + String(e && e.message || e).replace(/^Exception:\s*/, '');
+        $('#gbAskMsg').hidden = false;
+      })
+      .resetGameScores(login());
+  }
+  $('#gbReset').addEventListener('click', ask);
+  $('#gbAskNo').addEventListener('click', closeAsk);
+  $('#gbAskYes').addEventListener('click', reset);
+  $('#gbAsk').addEventListener('click', e => { if (e.target === e.currentTarget) closeAsk(); });
+  $('#gb').addEventListener('cancel', e => { if (!$('#gbAsk').hidden) { e.preventDefault(); closeAsk(); } });   // Esc closes the question first
+
+  function open(getLogin){
+    login = getLogin;
+    const d = $('#gb');
+    // Keep the control visible; enable it only when the server confirms admin permission.
+    canReset = false;
+    $('#gbFilterExclude').disabled = $('#gbFilterRestore').disabled = true;
+    $('#gbReset').hidden = false;
+    $('#gbReset').disabled = true;
+    $('#gbResetHelp').hidden = true;
+    $('#gbNote').hidden = true; closeAsk();
+    if (!d.open) d.showModal();
+    drawQr(link());
+    load();
+    clearInterval(timer);
+    timer = setInterval(load, 10000);
+  }
+  $('#gb').addEventListener('close', () => { clearInterval(timer); timer = 0; });
+  $('#gbClose').addEventListener('click', () => $('#gb').close());
+  $('#gbBig').addEventListener('click', () => {
+    const on = $('#gb').classList.toggle('gb-big');
+    $('#gbBig').textContent = on ? 'Show the scores' : 'Big QR code';
+  });
+  $('#gbCopy').addEventListener('click', () => {
+    const box = $('#gbUrl'), done = () => { $('#gbCopy').textContent = 'Copied'; setTimeout(() => { $('#gbCopy').textContent = 'Copy'; }, 1500); };
+    box.select();
+    try { if (document.execCommand('copy')) return done(); } catch (e) {}
+    if (navigator.clipboard) navigator.clipboard.writeText(box.value).then(done, () => {});
+  });
+
+
+  function renderPrizeGuests() {
+    const all = (shown && shown.prizeGuests) || [], q = $('#gbGuestSearch').value.trim().toLowerCase(), state = $('#gbGuestState').value;
+    const eligible = all.filter(g => g.eligible).length;
+    const list = all.filter(g => (state === 'all' || (state === 'eligible' ? g.eligible : !g.eligible)) && [g.name,g.email,g.company,g.ref].join(' ').toLowerCase().includes(q));
+    $('#gbGuestCount').textContent = list.length + ' shown / ' + all.length + ' guests · ' + eligible + ' eligible · ' + (all.length - eligible) + ' excluded';
+    const host = $('#gbGuestList'); host.replaceChildren();
+    if (!list.length) { const p = document.createElement('p'); p.textContent = 'No guests match your search.'; host.appendChild(p); }
+    list.forEach(g => {
+      const row = document.createElement('div'); row.className = 'gb-guest';
+      const info = document.createElement('div'); info.className = 'gb-guest-info';
+      const name = document.createElement('strong'); name.textContent = g.name || '(No name)'; info.appendChild(name);
+      const detail = document.createElement('small'); detail.textContent = [g.ref,g.company,g.email || 'No email'].filter(Boolean).join(' · '); info.appendChild(detail);
+      const status = document.createElement('span'); status.className = 'gb-guest-status' + (g.eligible ? ' eligible' : ''); status.textContent = (g.eligible ? 'Eligible — ' : 'Excluded — ') + g.reason; info.appendChild(status); row.appendChild(info);
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'ghost';
+      button.textContent = g.manual ? 'Restore' : g.automatic ? 'Automatic exclusion' : 'Exclude from prizes';
+      button.disabled = filterBusy || !shown.canManagePrizes || !g.ref || (g.automatic && !g.manual);
+      button.setAttribute('aria-label', button.textContent + ': ' + (g.name || g.ref));
+      button.addEventListener('click', () => changePrizeFilter(!g.manual,g.ref)); row.appendChild(button); host.appendChild(row);
+    });
+  }
+  $('#gbGuestSearch').addEventListener('input',renderPrizeGuests);
+  $('#gbGuestState').addEventListener('change',renderPrizeGuests);
+
+  let filterBusy = false;
+  $('#gbFilterToggle').addEventListener('click', () => {
+    const panel = $('#gbFilters'); panel.hidden = !panel.hidden;
+    $('#gbFilterToggle').setAttribute('aria-expanded', String(!panel.hidden));
+    if (!panel.hidden) $('#gbGuestSearch').focus();
+  });
+  function changePrizeFilter(exclude, selectedRef) {
+    if (filterBusy || !shown || shown.canManagePrizes !== true) return;
+    const ref = selectedRef || $('#gbFilterRef').value.trim();
+    if (!ref) { $('#gbFilterStatus').textContent = 'Enter a reservation number first.'; return; }
+    filterBusy = true; $('#gbFilterExclude').disabled = $('#gbFilterRestore').disabled = true;
+    $('#gbFilterStatus').textContent = 'Saving…'; renderPrizeGuests();
+    google.script.run.withSuccessHandler(r => {
+      filterBusy = false; shown.excludedRefs = r.refs || [];
+      (shown.prizeGuests || []).forEach(g => { if (g.ref.toUpperCase().replace(/\s+/g,'') === String(r.ref).toUpperCase().replace(/\s+/g,'')) { g.manual = exclude; g.eligible = !g.automatic && !exclude; g.reason = g.automatic ? (g.reason.replace(/ · Manually excluded/g,'') + (exclude ? ' · Manually excluded' : '')) : exclude ? 'Manually excluded' : 'Qualifying company email'; } });
+      show(shown);
+      $('#gbFilterStatus').textContent = r.name + ' (' + r.ref + '): ' + (exclude ? 'excluded from both prize games.' : r.automatic ? 'manual exclusion removed; still excluded by email rules.' : 'manual exclusion removed.') + ' Turtle Race uses the updated list on its next refresh.';
+      load();
+    }).withFailureHandler(e => {
+      filterBusy = false; show(shown); $('#gbFilterStatus').textContent = String(e && e.message || e);
+    }).setPrizeExclusion(login(), ref, exclude);
+  }
+  $('#gbFilterExclude').addEventListener('click', () => changePrizeFilter(true));
+  $('#gbFilterRestore').addEventListener('click', () => changePrizeFilter(false));
+
+  window.gameBoard = { open };
+})();
+</script>

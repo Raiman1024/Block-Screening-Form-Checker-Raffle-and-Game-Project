@@ -1,0 +1,121 @@
+<? if (picture) { ?><!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="supported-color-schemes" content="dark">
+</head>
+<!-- The approval email when the admin page drew the e-ticket picture: just that picture, the same ticket as on the guest's
+     phone. Email apps never change a picture's colours (Gmail on iPhone flips the colours of everything else). -->
+<body style="margin:0;padding:0;background:#0b100c;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#0b100c;">
+  <tr>
+    <td align="center" style="padding:24px 12px;font-family:Arial,Helvetica,sans-serif;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;">
+        <tr>
+          <td align="center" style="padding:0 8px 16px;font-size:15px;line-height:1.5;color:#cfd9ca;">
+            Hi <?= g.name ?>, your attendance is confirmed. Here is your e-ticket: show the QR code at the entrance.
+          </td>
+        </tr>
+      </table>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:440px;">
+        <tr>
+          <td align="center">
+            <img src="cid:ticket" width="440" alt="E-ticket <?= g.ref ?> for <?= g.name ?>" style="display:block;width:100%;max-width:440px;height:auto;border:0;">
+          </td>
+        </tr>
+      </table>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;">
+        <tr>
+          <td align="center" style="padding:16px 8px 0;font-size:12px;line-height:1.5;color:#7f8f7a;">
+            Please keep this email. Each ticket can be used once.<br>The Block Screening Team
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>
+<? } else { ?><!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<!-- The "registration approved" email with the ticket (sent by emailTicket_ in Code). Email apps don't run scripts and
+     ignore most styles, so everything is plain tables with inline styles; the logo and QR code are attached pictures. -->
+<body style="margin:0;padding:0;background:#e9eee6;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#e9eee6;">
+  <tr>
+    <td align="center" style="padding:24px 12px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+             style="max-width:480px;background:#ffffff;border-radius:16px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#1d2a1e;">
+
+        <!-- header: logo + film -->
+        <tr>
+          <td align="center" style="background:#12200f;padding:26px 24px 22px;">
+            <img src="cid:logo" width="190" alt="Block Screening" style="display:block;width:190px;height:auto;border:0;">
+            <div style="margin-top:18px;font-size:11px;letter-spacing:4px;color:#d4ad55;text-transform:uppercase;">E-Ticket &middot; Block Screening</div>
+            <div style="margin-top:6px;font-size:26px;line-height:1.15;font-weight:bold;letter-spacing:1px;color:#ffffff;text-transform:uppercase;"><?= film ?></div>
+            <? if (when) { ?><div style="margin-top:8px;font-size:13px;color:#cfd9ca;"><?= when ?></div><? } ?>
+            <? if (venue) { ?><div style="margin-top:2px;font-size:13px;color:#cfd9ca;"><?= venue ?></div><? } ?>
+          </td>
+        </tr>
+
+        <!-- the notice -->
+        <tr>
+          <td style="padding:24px 28px 4px;font-size:15px;line-height:1.55;">
+            Hi <?= g.name ?>,<br><br>
+            Your registration for the <?= film ?> block screening has been approved. Your ticket is below.
+            Please show this QR code at the entrance.
+          </td>
+        </tr>
+
+        <!-- QR code -->
+        <tr>
+          <td align="center" style="padding:18px 24px 6px;">
+            <img src="cid:qr" width="220" height="220" alt="QR code for <?= g.ref ?>" style="display:block;width:220px;height:220px;border:0;">
+          </td>
+        </tr>
+        <tr>
+          <td align="center" style="padding:6px 24px 20px;">
+            <div style="font-size:11px;letter-spacing:3px;color:#6b7a68;text-transform:uppercase;">Reservation No.</div>
+            <div style="margin-top:4px;font-size:28px;font-weight:bold;letter-spacing:3px;color:#9a7426;"><?= g.ref ?></div>
+          </td>
+        </tr>
+
+        <!-- details -->
+        <tr>
+          <td style="padding:0 28px 22px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:2px dashed #d9c08a;">
+              <tr><td style="padding-top:16px;font-size:11px;letter-spacing:2px;color:#6b7a68;text-transform:uppercase;">Name</td></tr>
+              <tr><td style="padding-top:3px;font-size:15px;font-weight:bold;"><?= g.name ?></td></tr>
+              <? if (g.company) { ?>
+              <tr><td style="padding-top:12px;font-size:11px;letter-spacing:2px;color:#6b7a68;text-transform:uppercase;">Company</td></tr>
+              <tr><td style="padding-top:3px;font-size:15px;font-weight:bold;"><?= String(g.company).replace(/\.$/, '') ?></td></tr>
+              <? } ?>
+            </table>
+          </td>
+        </tr>
+
+        <!-- the e-ticket page (view it or save it on the phone) -->
+        <tr>
+          <td align="center" style="padding:0 24px 26px;">
+            <a href="<?= link ?>" style="display:inline-block;padding:12px 26px;border-radius:10px;background:#d4ad55;color:#1a1406;font-size:14px;font-weight:bold;letter-spacing:2px;text-decoration:none;text-transform:uppercase;">View / save e-ticket</a>
+          </td>
+        </tr>
+
+        <tr>
+          <td align="center" style="background:#f3f6f1;padding:14px 24px;font-size:12px;line-height:1.5;color:#6b7a68;">
+            Please keep this email. Each ticket can be used once.<br>The Block Screening Team
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>
+<? } ?>

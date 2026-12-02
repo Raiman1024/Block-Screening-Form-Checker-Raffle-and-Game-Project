@@ -1,0 +1,6 @@
+<!-- Pictures for the turtle race's cheering squad (included before Race with include_('RaceCheer')): PNGs with a
+     transparent background, cut out and given a white sticker border. They take turns in the stand (every other copy
+     faces the other way). With no pictures listed here (as now), the race draws its own chibi heroes instead. -->
+<script>
+window.RACE_CHEERERS = [];
+</script>

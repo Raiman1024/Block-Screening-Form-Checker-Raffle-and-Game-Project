@@ -1,0 +1,338 @@
+<!-- All tickets on the admin page: every registered guest's e-ticket, as pictures (the same ticket the guest gets). Opened
+     with the "Tickets" button at the top, or one at a time from the guest list's Tickets column; any admin may open it. The guests come from the list already on the page, so it
+     asks the server for nothing about them. A ticket is drawn only when it comes into view, one at a time. Guests who are
+     waiting for approval or declined have no ticket (no QR code), like on their own phone. -->
+<style>
+  .top .tickets-open{flex:none;border:1px solid rgba(166,224,112,.6);background:rgba(92,203,95,.14);color:var(--gold-hi);
+    font-family:Oswald,sans-serif;font-weight:500;font-size:15px;letter-spacing:.14em;text-transform:uppercase;padding:12px 18px;
+    -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  .top .tickets-open:hover{background:rgba(92,203,95,.24)}
+  dialog.tk{width:min(1500px,97vw);height:94vh;max-width:none;max-height:94vh;padding:0;border-radius:18px;border:1px solid var(--line-strong);
+    background:#081109;color:var(--ink);overflow:hidden}
+  dialog.tk::backdrop{background:rgba(1,4,2,.76);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+  .tk-in{display:flex;flex-direction:column;height:100%;min-height:0}
+  .tk-head{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:18px 22px;border-bottom:1px solid var(--line-strong)}
+  .tk-head h3{margin:0;font-family:Oswald,sans-serif;font-weight:500;font-size:20px;letter-spacing:.2em;text-transform:uppercase}
+  .tk-head .tk-count{flex:1;min-width:110px;color:var(--muted);font-size:14px}
+  .tk-head input.in{flex:0 1 320px;width:auto;min-width:170px;padding:10px 12px;font-size:15px}
+  .tk-head select.in{flex:0 1 200px;padding:10px 12px;font-size:15px}
+  .tk-x{width:40px;height:40px;border-radius:10px;font-size:16px;padding:0}
+  .tk-grid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(156px,1fr));grid-auto-rows:max-content;align-content:start;gap:16px;padding:20px 22px}
+  .tk-card{display:flex;flex-direction:column;min-width:0;padding:0;border:1px solid var(--line-strong);border-radius:14px;overflow:hidden;
+    background:rgba(255,255,255,.03);color:inherit;text-align:left;font:inherit;letter-spacing:normal;text-transform:none;cursor:pointer}
+  .tk-card:hover,.tk-card:focus-visible{border-color:var(--green-hi)}
+  .tk-card.none{cursor:default}
+  .tk-card.none:hover{border-color:var(--line-strong)}
+  .tk-pic{position:relative;display:block;width:100%;aspect-ratio:720/1920;background:radial-gradient(ellipse 75% 35% at 50% 38%,rgba(120,165,85,.22),transparent 72%),#060d08}
+  .tk-pic img{display:block;width:100%;height:100%}
+  .tk-wait{position:absolute;inset:0;display:grid;place-content:center;padding:16px;text-align:center;color:var(--muted);font-size:13.5px;line-height:1.5}
+  .tk-text{display:block;padding:11px 13px 13px;border-top:1px solid rgba(255,255,255,.07)}
+  .tk-text b,.tk-text span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tk-text b{font-size:14.5px}
+  .tk-text span{color:var(--muted);font-size:12.5px;margin-top:2px}
+  .tk-text .tk-ref{font-family:ui-monospace,Menlo,Consolas,monospace}
+  .tk-text .tk-st{display:inline-block;margin-top:8px;padding:2px 9px;border-radius:999px;border:1px solid currentColor;font-size:11.5px}
+  .tk-st.in,.tk-st.ok{color:#8fe07a!important}
+  .tk-st.pend{color:#f4cb5c!important}
+  .tk-st.no{color:#ffb6a4!important}
+  .tk-none{grid-column:1/-1;margin:40px 0;text-align:center;color:var(--muted)}
+  .tk-none[hidden]{display:none}
+  /* one ticket, big, over the others */
+  .tk-view{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;background:#050b06}
+  .tk-view[hidden]{display:none}
+  .tk-vhead{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid var(--line-strong)}
+  .tk-vhead b{flex:1;min-width:150px;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tk-vhead button{padding:10px 14px}
+  .tk-vbody{flex:1;min-height:0;display:grid;place-items:center;padding:16px;overflow:hidden;color:var(--muted);touch-action:none;user-select:none;-webkit-user-select:none}
+  .tk-vbody img{display:block;max-width:100%;max-height:calc(94vh - 110px);box-shadow:0 18px 50px rgba(0,0,0,.6);transform-origin:50% 50%;cursor:zoom-in;-webkit-user-drag:none}
+  .tk-vbody.big img{cursor:grab}
+  .tk-vbody.drag img{cursor:grabbing}
+  .tk-zoom{display:flex;align-items:center;gap:6px}
+  .tk-vhead .tk-zoom button{width:40px;height:40px;padding:0;border-radius:10px;font-size:19px;line-height:1}
+  .tk-zoom output{min-width:52px;text-align:center;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
+  @media (max-width:1600px){   /* three buttons at the top: a little smaller, so the film's name stays on one line */
+    .top{gap:16px}
+    .top .race-open,.top .game-open,.top .tickets-open{padding:10px 12px;font-size:13px;letter-spacing:.08em;white-space:nowrap}
+  }
+  @media (min-width:901px) and (max-width:1400px){ .top img{width:150px} .top h1{font-size:22px;letter-spacing:.16em} }
+  @media (max-width:600px){ .tk-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:14px} .tk-head{padding:14px} .tk-head input.in,.tk-head select.in{flex:1 1 100%;order:2} .tk-x{order:1} .tk-vhead b{order:-2} .tk-vhead .tk-x{order:-1} .tk-vhead{gap:8px;padding:10px 14px} .tk-vhead button{padding:8px 11px;font-size:13px} }
+</style>
+
+<dialog class="tk" id="tk" aria-label="Tickets">
+  <div class="tk-in">
+    <div class="tk-head">
+      <h3>Tickets</h3>
+      <span class="tk-count" id="tkCount" role="status">Loading…</span>
+      <input class="in" id="tkQ" type="search" placeholder="Search name, reservation no., company" autocomplete="off" aria-label="Search the tickets">
+      <select class="in" id="tkSt" aria-label="Which guests">
+        <option value="">All registered</option>
+        <option value="approved">With a ticket</option>
+        <option value="in">Checked in</option>
+        <option value="notyet">Not checked in yet</option>
+        <option value="pending">Pending approval</option>
+        <option value="declined">Declined</option>
+      </select>
+      <button class="ghost tk-x" id="tkClose" type="button" aria-label="Close">✕</button>
+    </div>
+    <div class="tk-grid" id="tkGrid"></div>
+  </div>
+  <div class="tk-view" id="tkView" hidden>
+    <div class="tk-vhead">
+      <b id="tkName"></b>
+      <span class="tk-zoom"><button class="ghost" id="tkOut" type="button" aria-label="Zoom out">−</button><output id="tkPct">100%</output><button class="ghost" id="tkIn" type="button" aria-label="Zoom in">+</button></span>
+      <button class="ghost" id="tkPrev" type="button">‹ Previous</button>
+      <button class="ghost" id="tkNext" type="button">Next ›</button>
+      <button class="ghost" id="tkSave" type="button">Save picture</button>
+      <button class="ghost tk-x" id="tkBack" type="button" aria-label="Back to all tickets">✕</button>
+    </div>
+    <div class="tk-vbody" id="tkBody"></div>
+  </div>
+</dialog>
+
+<script>
+(() => {   // its own scope; the admin page opens it with ticketGallery.open(() => guests) and calls refresh() when its list changes
+  const $ = s => document.querySelector(s);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const THUMB = 360;   // how wide a small picture is kept (the ticket itself is 720)
+  let getGuests = null, list = [], shown = [], sig = '', loading = false, viewing = null, viewUrl = '', epoch = 0, direct = false;   // direct: one ticket opened from the guest list
+  const thumbs = new Map();   // key → the small picture's address
+
+  // A ticket is the same picture as long as what is printed on it is the same.
+  const keyOf = g => [g.ref, g.name, g.company].join('\n');
+  const ticketOf = g => ({ ref: g.ref, name: g.name || g.ref, company: g.company, qr: CFG.ticketUrl + encodeURIComponent(g.ref) });   // the same QR code as in the email
+  const status = g => g.declined ? ['no', 'Declined'] : !g.approved ? ['pend', 'Pending approval'] : g.in ? ['in', 'Checked in'] : ['ok', 'Approved'];
+  const hasTicket = g => g.approved && !g.declined;
+
+  /* ---------- drawing the small pictures, one at a time, the ones on screen first ---------- */
+  const queue = [];
+  let drawing = false, seen = null;
+  async function work(){
+    if (drawing) return;
+    drawing = true;
+    while (queue.length && $('#tk').open) {
+      const card = queue.shift(), g = card._g, my = epoch;
+      if (!card.isConnected || card._done) continue;
+      try {
+        const url = await small(g);
+        if (my !== epoch) break;   // (signed out meanwhile)
+        thumbs.set(keyOf(g), url);
+        showThumb(card, url);
+      } catch (e) {
+        card._wait.textContent = 'This ticket couldn’t be drawn. Click to try again.';
+      }
+      await new Promise(r => setTimeout(r, 0));   // (the page stays quick)
+    }
+    drawing = false;
+  }
+  async function small(g){
+    const im = new Image();
+    im.src = await window.ticketPicture(ticketOf(g));
+    await im.decode();
+    const c = document.createElement('canvas');
+    c.width = THUMB; c.height = Math.round(THUMB * im.naturalHeight / im.naturalWidth);
+    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', .82);
+  }
+  function showThumb(card, url){
+    card._done = true;
+    const im = new Image(); im.alt = ''; im.src = url;
+    card._pic.replaceChildren(im);
+  }
+
+  /* ---------- the cards ---------- */
+  function cardOf(g){
+    const ok = hasTicket(g), card = el(ok ? 'button' : 'div', 'tk-card' + (ok ? '' : ' none'));
+    const pic = el('span', 'tk-pic'), wait = el('span', 'tk-wait', ok ? 'Drawing…' : g.declined ? 'Declined: no ticket' : 'No ticket yet: waiting for approval');
+    pic.appendChild(wait);
+    const text = el('span', 'tk-text'), [cls, label] = status(g);
+    text.append(el('b', '', g.name || '(no name)'), el('span', 'tk-ref', g.ref), el('span', '', g.company || ' '), el('span', 'tk-st ' + cls, label));
+    card.append(pic, text);
+    card._g = g; card._pic = pic; card._wait = wait;
+    if (ok) {
+      card.type = 'button'; card.title = 'Show ' + (g.name || g.ref) + '’s ticket';
+      card.addEventListener('click', () => view(g));
+      const have = thumbs.get(keyOf(g));
+      if (have) showThumb(card, have); else if (seen) seen.observe(card);
+    }
+    return card;
+  }
+  function matches(g){
+    const st = $('#tkSt').value;
+    if (st === 'approved' && !hasTicket(g)) return false;
+    if (st === 'in' && !g.in) return false;
+    if (st === 'notyet' && (g.in || !hasTicket(g))) return false;
+    if (st === 'pending' && (g.approved || g.declined)) return false;
+    if (st === 'declined' && !g.declined) return false;
+    const all = (g.name + ' ' + g.ref + ' ' + g.company).toLowerCase();
+    return $('#tkQ').value.trim().toLowerCase().split(/\s+/).every(w => all.indexOf(w) !== -1);
+  }
+  function draw(keepPlace){
+    const grid = $('#tkGrid'), top = keepPlace ? grid.scrollTop : 0;
+    shown = list.filter(matches);
+    queue.length = 0;
+    if (seen) seen.disconnect();
+    seen = 'IntersectionObserver' in window ? new IntersectionObserver(es => {
+      es.forEach(e => {
+        const i = queue.indexOf(e.target);
+        if (e.isIntersecting && i === -1 && !e.target._done) queue.push(e.target);
+        if (!e.isIntersecting && i !== -1) queue.splice(i, 1);   // (scrolled past: not drawn for nothing)
+      });
+      work();
+    }, { root: grid, rootMargin: '250px 0px' }) : null;
+    const cards = shown.map(cardOf);
+    grid.replaceChildren(...(cards.length ? cards : [el('p', 'tk-none', loading ? 'Loading the guest list…' : list.length ? 'No tickets match.' : 'No guests registered yet.')]));
+    if (!seen) { queue.push(...cards.filter(c => c.tagName === 'BUTTON' && !c._done)); work(); }
+    grid.scrollTop = top;
+    const n = list.filter(hasTicket).length;
+    $('#tkCount').textContent = loading ? 'Loading…' : 'Showing ' + shown.length + ' of ' + list.length + ' · ' + n + (n === 1 ? ' ticket' : ' tickets');
+  }
+
+  /* ---------- one ticket, big ---------- */
+  async function view(g){
+    const my = viewing = g, body = $('#tkBody');
+    $('#tkView').hidden = false;
+    $('#tkName').textContent = (g.name || g.ref) + ' · ' + g.ref;
+    viewUrl = ''; $('#tkSave').disabled = true;
+    const can = shown.filter(hasTicket), i = can.findIndex(x => x.ref === g.ref);
+    $('#tkPrev').disabled = i <= 0; $('#tkNext').disabled = i < 0 || i >= can.length - 1;
+    zoomTo(1);
+    body.replaceChildren(el('p', '', 'Drawing the ticket…'));
+    try {
+      const url = await window.ticketPicture(ticketOf(g));
+      if (viewing !== my) return;   // (another one was opened, or it was closed)
+      const im = new Image(); im.draggable = false; im.alt = 'E-ticket of ' + (g.name || g.ref) + ', reservation number ' + g.ref; im.src = url;
+      body.replaceChildren(im); zoomTo(1);
+      viewUrl = url; $('#tkSave').disabled = false;
+    } catch (e) {
+      if (viewing === my) body.replaceChildren(el('p', '', 'This ticket couldn’t be drawn. Close it and try again.'));
+    }
+  }
+  function go(by){
+    if (!viewing) return;
+    const can = shown.filter(hasTicket), i = can.findIndex(x => x.ref === viewing.ref), to = can[i + by];
+    if (i >= 0 && to) view(to);
+  }
+  function back(){
+    const was = direct;
+    viewing = null; viewUrl = ''; direct = false; $('#tkView').hidden = true; $('#tkBody').replaceChildren();
+    if (was && $('#tk').open) $('#tk').close();   // (opened from the guest list: back to it)
+  }
+
+  /* ---------- zooming: + and −, the mouse wheel, two fingers, a double click; dragging moves it ---------- */
+  const MAX = 5;
+  let z = 1, px = 0, py = 0;
+  const pic = () => $('#tkBody img');
+  function place(){
+    const im = pic(), b = $('#tkBody');
+    if (im) {
+      const mx = Math.max(0, (im.offsetWidth * z - b.clientWidth) / 2 + (z > 1 ? 16 : 0)), my = Math.max(0, (im.offsetHeight * z - b.clientHeight) / 2 + (z > 1 ? 16 : 0));
+      px = Math.max(-mx, Math.min(mx, px)); py = Math.max(-my, Math.min(my, py));
+      im.style.transform = z === 1 ? '' : 'translate(' + px.toFixed(1) + 'px,' + py.toFixed(1) + 'px) scale(' + z.toFixed(3) + ')';
+    }
+    b.classList.toggle('big', z > 1);
+    $('#tkPct').textContent = Math.round(z * 100) + '%';
+    $('#tkOut').disabled = z <= 1; $('#tkIn').disabled = z >= MAX;
+  }
+  // the zoom, keeping what is at (cx, cy) on the screen where it is (the middle when not given)
+  function zoomTo(to, cx, cy){
+    to = Math.max(1, Math.min(MAX, to));
+    const r = $('#tkBody').getBoundingClientRect(), x = cx == null ? 0 : cx - r.left - r.width / 2, y = cy == null ? 0 : cy - r.top - r.height / 2, k = to / z;
+    px = x - (x - px) * k; py = y - (y - py) * k; z = to;
+    if (z === 1) { px = 0; py = 0; }
+    place();
+  }
+  $('#tkIn').addEventListener('click', () => zoomTo(z * 1.5));
+  $('#tkOut').addEventListener('click', () => zoomTo(z / 1.5 < 1.05 ? 1 : z / 1.5));
+  $('#tkBody').addEventListener('wheel', e => { if (!pic()) return; e.preventDefault(); zoomTo(z * Math.exp(-e.deltaY * (e.deltaMode ? .05 : .0016)), e.clientX, e.clientY); }, { passive: false });
+  const fingers = new Map();
+  let pinch = null, moved = 0, tapT = 0;
+  $('#tkBody').addEventListener('pointerdown', e => {
+    if (!pic() || e.button > 0) return;
+    e.preventDefault();
+    try { $('#tkBody').setPointerCapture(e.pointerId); } catch (x) {}
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size === 1) moved = 0;
+    if (fingers.size === 2) { const [a, b] = [...fingers.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: z }; }
+    $('#tkBody').classList.add('drag');
+  });
+  $('#tkBody').addEventListener('pointermove', e => {
+    const f = fingers.get(e.pointerId);
+    if (!f) return;
+    const dx = e.clientX - f.x, dy = e.clientY - f.y;
+    f.x = e.clientX; f.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
+    if (fingers.size === 2 && pinch) {
+      const [a, b] = [...fingers.values()];
+      px += dx / 2; py += dy / 2;
+      zoomTo(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, (a.x + b.x) / 2, (a.y + b.y) / 2);
+    } else if (fingers.size === 1) { px += dx; py += dy; place(); }
+  });
+  function lift(e){
+    if (!fingers.delete(e.pointerId)) return;
+    pinch = null;
+    if (fingers.size) { moved = 99; return; }
+    $('#tkBody').classList.remove('drag');
+    if (e.type !== 'pointerup' || moved > 8) { tapT = 0; return; }
+    const now = performance.now();   // a double click or double tap: in, or back to the whole ticket
+    if (now - tapT < 350) { tapT = 0; zoomTo(z > 1 ? 1 : 2.5, e.clientX, e.clientY); } else tapT = now;
+  }
+  $('#tkBody').addEventListener('pointerup', lift);
+  $('#tkBody').addEventListener('pointercancel', lift);
+  window.addEventListener('resize', () => { if (viewing) place(); });
+  $('#tkPrev').addEventListener('click', () => go(-1));
+  $('#tkNext').addEventListener('click', () => go(1));
+  $('#tkBack').addEventListener('click', back);
+  $('#tkSave').addEventListener('click', () => {
+    if (!viewUrl || !viewing) return;
+    const a = document.createElement('a');
+    a.href = viewUrl; a.download = 'e-ticket-' + viewing.ref + '.jpg';
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+
+  /* ---------- opening, closing, keeping up with the guest list ---------- */
+  function load(){
+    const got = getGuests && getGuests(), now = got || [];   // (none yet: the guest list is still being read)
+    const s = JSON.stringify(got || null);
+    if (s === sig) return false;
+    sig = s; list = now; loading = !got;
+    return true;
+  }
+  function open(get){
+    direct = false;
+    getGuests = get; sig = ''; load();
+    if (!$('#tk').open) $('#tk').showModal();
+    back(); draw(false);
+  }
+  // One guest's ticket, opened from the guest list (refs: the list's order, for Previous and Next).
+  function show(get, ref, refs){
+    getGuests = get; sig = ''; load();
+    const g = list.find(x => x.ref === ref);
+    if (!g || !hasTicket(g)) return;
+    direct = true; order = refs || null; inOrder();
+    if (!$('#tk').open) $('#tk').showModal();
+    view(g);
+  }
+  let order = null;
+  function inOrder(){ shown = order ? order.map(r => list.find(x => x.ref === r)).filter(Boolean) : list.slice(); }
+  function refresh(){ if ($('#tk').open && load()) { if (direct) inOrder(); else draw(true); } }   // (the guest list on the page was read again)
+  function close(){   // signed out: nothing of the guests stays behind
+    back(); if ($('#tk').open) $('#tk').close();
+    order = null; epoch++; queue.length = 0; thumbs.clear();
+    list = []; shown = []; sig = ''; getGuests = null; $('#tkGrid').replaceChildren(); $('#tkQ').value = ''; $('#tkSt').value = '';
+  }
+  $('#tkClose').addEventListener('click', () => $('#tk').close());
+  $('#tk').addEventListener('cancel', e => { if (!$('#tkView').hidden) { e.preventDefault(); back(); } });   // Escape: back to the tickets first
+  $('#tk').addEventListener('keydown', e => {
+    if ($('#tkView').hidden) return;
+    if (e.key === '+' || e.key === '=') zoomTo(z * 1.5);
+    else if (e.key === '-') zoomTo(z / 1.5 < 1.05 ? 1 : z / 1.5);
+    else if (e.key === '0') zoomTo(1);
+    else if (z > 1 && /^Arrow/.test(e.key)) { e.preventDefault(); if (e.key === 'ArrowLeft') px += 70; if (e.key === 'ArrowRight') px -= 70; if (e.key === 'ArrowUp') py += 70; if (e.key === 'ArrowDown') py -= 70; place(); }   // (zoomed in: the arrows move it)
+    else if (e.key === 'ArrowLeft') go(-1); else if (e.key === 'ArrowRight') go(1);
+  });
+  let typing = null;
+  $('#tkQ').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => draw(false), 150); });
+  $('#tkSt').addEventListener('change', () => draw(false));
+
+  window.ticketGallery = { open, show, refresh, close };
+})();
+</script>

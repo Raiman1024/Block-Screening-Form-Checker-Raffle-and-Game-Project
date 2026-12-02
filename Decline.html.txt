@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<!-- The "registration not approved" notice (sent by emailDecline_ in Code). Plain tables with inline styles, as email
+     apps don't run scripts and ignore most styles; the logo is an attached picture. No ticket or QR code. -->
+<body style="margin:0;padding:0;background:#e9eee6;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#e9eee6;">
+  <tr>
+    <td align="center" style="padding:24px 12px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+             style="max-width:480px;background:#ffffff;border-radius:16px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#1d2a1e;">
+
+        <!-- header: logo + film -->
+        <tr>
+          <td align="center" style="background:#12200f;padding:26px 24px 22px;">
+            <img src="cid:logo" width="190" alt="Block Screening" style="display:block;width:190px;height:auto;border:0;">
+            <div style="margin-top:18px;font-size:11px;letter-spacing:4px;color:#d4ad55;text-transform:uppercase;">Registration update</div>
+            <div style="margin-top:6px;font-size:24px;line-height:1.15;font-weight:bold;letter-spacing:1px;color:#ffffff;text-transform:uppercase;"><?= film ?></div>
+          </td>
+        </tr>
+
+        <!-- the notice -->
+        <tr>
+          <td style="padding:26px 28px 8px;font-size:15px;line-height:1.6;">
+            Hi <?= g.name ?>,<br><br>
+            Thank you for registering for the <?= film ?> block screening.<br><br>
+            We are sorry to let you know that your registration was <b>not approved</b>, so it cannot be used for entry
+            to the screening.
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:10px 28px 6px;">
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-left:3px solid #d9c08a;">
+              <tr><td style="padding:2px 0 2px 12px;font-size:11px;letter-spacing:2px;color:#6b7a68;text-transform:uppercase;">Reservation No.</td></tr>
+              <tr><td style="padding:2px 0 2px 12px;font-size:17px;font-weight:bold;letter-spacing:2px;color:#9a7426;"><?= g.ref ?></td></tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:16px 28px 26px;font-size:15px;line-height:1.6;">
+            If you think this is a mistake or have any questions, please reply to this email.<br><br>
+            Thank you for your understanding.
+          </td>
+        </tr>
+
+        <tr>
+          <td align="center" style="background:#f3f6f1;padding:14px 24px;font-size:12px;line-height:1.5;color:#6b7a68;">
+            The Block Screening Team
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>

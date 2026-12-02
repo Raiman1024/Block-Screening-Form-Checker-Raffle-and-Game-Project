@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Saira:wdth,wght@125,600;125,800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#070d08;
+    --ink:#eef4ea;
+    --muted:#a9b9a3;
+    --line:rgba(190,220,170,.16);
+    --line-strong:rgba(200,230,180,.34);
+    --field:rgba(6,14,8,.55);
+    --green:#7fb069;
+    --green-hi:#b7dca2;
+    --gold:#d4ad55;
+    --gold-hi:#f1d58c;
+    --danger:#ff8a7a;
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none !important}
+  html,body{margin:0;min-height:100%}
+  body{
+    font-family:Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);
+    -webkit-font-smoothing:antialiased;overflow-x:hidden;
+  }
+  .sky{position:fixed;inset:0;z-index:0;pointer-events:none;
+    background:
+      radial-gradient(120% 70% at 50% 0%, rgba(116,146,74,.45) 0%, rgba(40,70,40,.2) 40%, transparent 70%),
+      linear-gradient(180deg,#1b2a17 0%,#0d170e 45%,#060b07 100%);
+  }
+  .wrap{position:relative;z-index:1;max-width:520px;margin:0 auto;padding:28px 16px 48px}
+
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px}
+  header img{display:block;width:130px;height:auto}
+  header h1{margin:0;font-family:Oswald,sans-serif;font-weight:500;font-size:15px;letter-spacing:.24em;text-transform:uppercase;color:var(--gold-hi)}
+
+  .card{position:relative;border-radius:18px;padding:22px;margin-bottom:14px;
+    background:linear-gradient(180deg,rgba(18,30,19,.82),rgba(8,15,9,.86));
+    border:1px solid var(--line);box-shadow:0 24px 60px rgba(0,0,0,.5)}
+  h2{margin:0 0 6px;font-family:Oswald,sans-serif;font-weight:500;font-size:20px;letter-spacing:.14em;text-transform:uppercase}
+  .card p{margin:0 0 16px;color:var(--muted);font-size:14px;line-height:1.5}
+
+  input.in{width:100%;padding:13px 14px;border-radius:10px;border:1px solid var(--line);background:var(--field);
+    color:var(--ink);font:500 16px Inter,sans-serif;outline:none;transition:border-color .15s,box-shadow .15s}
+  input.in:focus{border-color:var(--green-hi);box-shadow:0 0 0 3px rgba(127,176,105,.18)}
+  button{font:600 14px Inter,sans-serif;border-radius:10px;cursor:pointer;padding:12px 16px;transition:filter .12s,transform .12s}
+  button:active{transform:translateY(1px)}
+  button:disabled{filter:grayscale(.5) brightness(.8);cursor:wait}
+  button.go{width:100%;margin-top:12px;border:0;color:#1a1406;padding:15px 16px;
+    font-family:Oswald,sans-serif;font-size:17px;letter-spacing:.2em;text-transform:uppercase;
+    background:linear-gradient(180deg,#f6dc95 0%,#d4ad55 48%,#b38a33 52%,#e2c06f 100%)}
+  button.ghost{border:1px solid var(--line-strong);background:rgba(10,20,12,.5);color:var(--ink)}
+  button.ghost:hover{border-color:var(--gold)}
+  button.link{display:block;margin:6px auto 0;border:0;background:none;color:var(--muted);text-decoration:underline;font-weight:500}
+  .msg{display:none;margin-top:12px;padding:10px 12px;border-radius:10px;background:rgba(255,138,122,.1);
+    border:1px solid rgba(255,138,122,.4);color:#ffd0c8;font-size:14px}
+
+  /* ---------- result ---------- */
+  .status{display:flex;align-items:center;gap:14px;padding:16px;border-radius:14px;margin-bottom:16px}
+  .status .ico{flex:none;width:54px;height:54px;border-radius:50%;display:grid;place-items:center}
+  .status .ico svg{width:28px;height:28px;fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+  .status strong{display:block;font-family:Anton,Oswald,sans-serif;font-weight:400;font-size:30px;line-height:1.05;letter-spacing:.02em;text-transform:uppercase}
+  .status small{display:block;margin-top:5px;font-size:14px;line-height:1.4;color:var(--ink);opacity:.85}
+  .result.ok .status{background:rgba(127,176,105,.14);border:1px solid rgba(127,176,105,.55)}
+  .result.ok .ico{background:#7fb069}.result.ok .ico svg{stroke:#0b1a0c}.result.ok strong{color:var(--green-hi)}
+  .result.used .status{background:rgba(242,140,75,.12);border:1px solid rgba(242,140,75,.55)}
+  .result.used .ico{background:#f28c4b}.result.used .ico svg{stroke:#1f0f04}.result.used strong{color:#ffc29b}
+  .result.bad .status{background:rgba(255,138,122,.1);border:1px solid rgba(255,138,122,.5)}
+  .result.bad .ico{background:#ff8a7a}.result.bad .ico svg{stroke:#2a0905}.result.bad strong{color:#ffc4bb}
+  .result.loading .status{background:rgba(255,255,255,.04);border:1px solid var(--line)}
+  .result.loading .ico{border:3px solid var(--line-strong);border-top-color:var(--gold);animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  dl.info{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:14px 16px}
+  dl.info .wide{grid-column:1/-1}
+  dl.info dt{font-size:10.5px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+  dl.info dd{margin:3px 0 0;font-weight:600;font-size:15px;overflow-wrap:anywhere}
+  dl.info dd.ref{font-family:Oswald,sans-serif;font-weight:500;font-size:22px;letter-spacing:.1em;color:var(--gold-hi)}
+  dl.info dd a{color:var(--gold-hi)}
+  dl.info img.idpic{display:block;max-width:100%;max-height:240px;margin-top:8px;border-radius:10px;border:1px solid var(--line-strong)}
+  /* ---------- the company ID, big, in a pop-up window ---------- */
+  dialog.idview{width:min(920px,96vw);max-height:94vh;padding:0;border-radius:16px;border:1px solid var(--line-strong);
+    background:#0d170e;color:var(--ink);overflow:hidden}
+  dialog.idview::backdrop{background:rgba(0,0,0,.78)}
+  .idv-head{display:flex;align-items:center;gap:14px;padding:12px 16px;border-bottom:1px solid var(--line)}
+  .idv-head b{flex:1;font-family:Oswald,sans-serif;font-weight:500;font-size:15px;letter-spacing:.14em;text-transform:uppercase}
+  .idv-head a{color:var(--gold-hi);font-size:14px}
+  .idv-head button{border:0;background:none;color:var(--ink);font-size:22px;line-height:1;padding:4px 8px;cursor:pointer}
+  .idv-body{display:grid;place-items:center;padding:14px;min-height:260px}
+  .idv-body img{display:block;max-width:100%;max-height:calc(94vh - 92px);border-radius:10px;background:#fff}
+  .idv-body iframe{width:min(880px,90vw);height:calc(94vh - 92px);border:0;border-radius:10px;background:#fff}
+  .idv-body p{margin:0;color:var(--muted)}
+  img.idpic,.idpic img{cursor:zoom-in}
+
+  .lookup label{display:block;font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+  .lookup .row{display:flex;gap:10px}
+  .lookup .row .in{flex:1;min-width:0}
+  .lookup .hint{margin:10px 0 0;font-size:13px}
+  .matches{display:grid;gap:8px;margin-top:10px}
+  .matches:empty{display:none}
+  .match{display:block;width:100%;text-align:left;border:1px solid var(--line);background:var(--field);color:var(--ink)}
+  .match:hover{border-color:var(--gold)}
+  .match b{display:block;font-size:15px;margin-bottom:3px}
+  .match span{font-size:12.5px;font-weight:500;color:var(--muted)}
+  .match em{float:right;margin-left:8px;font-style:normal;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#ffc29b}
+  .matches .none{margin:4px 2px;font-size:13.5px}
+
+  /* ---------- how to scan ---------- */
+  .howto{display:flex;gap:14px;align-items:flex-start}
+  .howto svg{flex:none;width:30px;height:30px;margin-top:2px;fill:none;stroke:var(--gold-hi);stroke-width:2;stroke-linecap:round}
+  .card .howto p{margin:0;color:var(--ink);font-size:14.5px;line-height:1.5}
+  .howto small{display:block;margin-top:4px;color:var(--muted);font-size:13px;line-height:1.45}
+  .auto{display:flex;align-items:center;gap:10px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line);font-size:14px;color:var(--ink)}
+  .auto input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--gold)}
+
+  /* ---------- Scan QR code (takes a photo) ---------- */
+  label.scan{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:16px;border-radius:12px;cursor:pointer;
+    color:#1a1406;font-family:Oswald,sans-serif;font-weight:600;font-size:18px;letter-spacing:.18em;text-transform:uppercase;
+    background:linear-gradient(180deg,#f6dc95 0%,#d4ad55 48%,#b38a33 52%,#e2c06f 100%);box-shadow:0 10px 30px rgba(212,173,85,.25)}
+  label.scan svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+  label.scan input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+  label.scan.busy{filter:grayscale(.4) brightness(.85);pointer-events:none}
+  .scanhint{margin:8px 0 14px;text-align:center;font-size:13px;color:var(--muted)}
+  .dbline{margin:-8px 0 14px;text-align:center;font-size:12.5px;color:var(--muted)}
+  .dbline b{color:var(--ink);font-weight:600}
+
+  /* ---------- the open ticket keeps itself up to date ---------- */
+  button.live{display:block;margin:12px auto 0;padding:4px 8px;border:0;background:none;color:var(--muted);font:500 12.5px Inter,sans-serif}
+  button.live::before{content:"";display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;vertical-align:1px;
+    background:#8fe09b;box-shadow:0 0 8px #8fe09b}
+  button.live.paused::before{background:var(--muted);box-shadow:none}
+  .result.changed{animation:changed 1.4s ease-out}
+  @keyframes changed{from{box-shadow:0 0 0 3px var(--gold-hi),0 24px 60px rgba(0,0,0,.5)}}
+
+  /* ---------- a guest who opened their own QR code (no sign-in on this phone) ---------- */
+  .guest{text-align:center}
+  .guest .tick{width:60px;height:60px;margin:2px auto 14px;border-radius:50%;display:grid;place-items:center;
+    background:radial-gradient(circle at 30% 30%,#f6dc95,#b38a33);box-shadow:0 0 0 7px rgba(212,173,85,.12)}
+  .guest .tick svg{width:28px;height:28px;stroke:#1a1406;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round;fill:none}
+  .guest h2{font-family:Anton,Oswald,sans-serif;font-weight:400;font-size:30px;letter-spacing:.02em;text-transform:uppercase;margin:0 0 8px}
+  .guest p{margin:0 auto 18px;max-width:360px;color:var(--muted)}
+</style>
+<style id="pro">
+  /* ---------- the door scanner: the same calm dark look as the admin page, made for a phone at the door ---------- */
+  :root{
+    --bg:#05080a; --s1:rgba(13,19,17,.92); --s2:rgba(18,26,23,.96); --s3:rgba(255,255,255,.04);
+    --bd:rgba(255,255,255,.08); --bd2:rgba(255,255,255,.14);
+    --ink:#eef3ef; --muted:#8d9b93; --dim:#56645d;
+    --acc:#4ade80; --acc-soft:rgba(74,222,128,.12); --acc-line:rgba(74,222,128,.4);
+    --warn:#fbbf24; --bad:#f87171;
+    --gold:#4ade80; --gold-hi:#d9f99d; --green-hi:#86efac; --line:rgba(255,255,255,.08); --line-strong:rgba(255,255,255,.14); --field:rgba(255,255,255,.04);
+    --head:Saira,"Arial Black",sans-serif; --mono:ui-monospace,"SF Mono",Consolas,monospace;
+  }
+  body{background:var(--bg)}
+  .sky{background:radial-gradient(700px 420px at 50% -8%,rgba(74,222,128,.16),transparent 65%),radial-gradient(600px 400px at 110% 100%,rgba(34,197,94,.07),transparent 60%),var(--bg)}
+  .wrap{max-width:500px;padding:18px 16px 40px}
+  header{margin-bottom:18px}
+  header img{width:118px}
+  header h1{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:99px;border:1px solid var(--bd2);background:var(--s3);
+    font:700 11px Inter,sans-serif;letter-spacing:.16em;color:var(--ink)}
+  header h1::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 3px rgba(74,222,128,.18),0 0 8px var(--acc)}
+  .card{border-radius:16px;padding:20px;background:var(--s1);border:1px solid var(--bd);box-shadow:inset 0 1px 0 rgba(255,255,255,.045),0 14px 36px rgba(0,0,0,.4)}
+  h2{font-family:var(--head);font-stretch:125%;font-weight:800;font-size:22px;letter-spacing:.02em;text-transform:none}
+  .card p{color:var(--muted)}
+  input.in{border-radius:11px;border:1px solid var(--bd2);background:rgba(255,255,255,.04);font-size:16px}
+  input.in:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(74,222,128,.18)}
+  button.go{border-radius:12px;background:var(--acc);color:#052e14;font:700 16px Inter,sans-serif;letter-spacing:.02em;text-transform:none;
+    box-shadow:0 0 0 1px rgba(74,222,128,.5),0 10px 26px rgba(74,222,128,.25)}
+  button.go:hover{background:#6ee7a0}
+  button.ghost{border-color:var(--bd2);background:var(--s3)}
+  button.ghost:hover{border-color:var(--acc-line);background:var(--acc-soft)}
+  button.link{color:var(--muted);text-decoration:none;font-weight:600}
+  button.link:hover{color:var(--acc)}
+  .msg{border-radius:10px;background:rgba(248,113,113,.1);border-color:rgba(248,113,113,.4);color:#fecaca}
+
+  /* ---------- sign-in ---------- */
+  #login{padding:26px 22px 22px}
+  .sg-ico{width:52px;height:52px;margin-bottom:16px;border-radius:14px;display:grid;place-items:center;background:var(--acc-soft);box-shadow:inset 0 0 0 1px var(--acc-line)}
+  .sg-ico svg{width:26px;height:26px;fill:none;stroke:var(--acc);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .sg-kicker{margin:0 0 6px !important;font:700 11px Inter,sans-serif;letter-spacing:.22em;text-transform:uppercase;color:var(--acc) !important}
+  #login h2{font-size:28px;margin-bottom:8px}
+  #login #loginNote{margin-bottom:22px}
+  .sg-field{display:grid;gap:7px;margin-bottom:14px;font:600 12px Inter,sans-serif;letter-spacing:.04em;color:#c9d4cd}
+  .sg-pw{position:relative}
+  .sg-pw .in{padding-right:70px}
+  .sg-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);padding:7px 10px;border:0;border-radius:8px;background:transparent;color:var(--muted);font:600 12px Inter,sans-serif}
+  .sg-eye:hover{color:var(--acc);background:var(--acc-soft)}
+  #login button.go{margin-top:4px;padding:15px 16px}
+  .sg-foot{display:flex;justify-content:space-between;gap:10px;margin-top:18px;font-size:11.5px;color:var(--dim)}
+  .sg-foot span:first-child{display:inline-flex;align-items:center;gap:7px}
+  .sg-foot span:first-child::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--acc);box-shadow:0 0 6px var(--acc)}
+
+  /* ---------- the scanner ---------- */
+  .dbline{margin:-4px 0 14px;font-size:12px}
+  label.scan{flex-direction:column;gap:6px;padding:22px 16px;border-radius:18px;color:#052e14;font:800 20px Inter,sans-serif;letter-spacing:.02em;text-transform:none;
+    background:linear-gradient(160deg,#86efac 0%,#4ade80 45%,#22c55e 100%);box-shadow:0 0 0 1px rgba(74,222,128,.55),0 16px 40px rgba(74,222,128,.28),inset 0 1px 0 rgba(255,255,255,.5)}
+  label.scan svg{width:34px;height:34px;stroke-width:2.2}
+  label.scan small{font:600 12.5px Inter,sans-serif;letter-spacing:0;opacity:.75}
+  label.scan:active{transform:scale(.99)}
+  .scanhint{margin:10px 6px 16px;font-size:12.5px;line-height:1.45}
+  .result{padding:18px}
+  .status{border-radius:14px;padding:14px}
+  .status .ico{width:50px;height:50px}
+  .status strong{font-family:var(--head);font-stretch:125%;font-weight:800;font-size:24px;letter-spacing:.01em}
+  .result.ok .status{background:rgba(74,222,128,.12);border:1px solid var(--acc-line)}
+  .result.ok .ico{background:var(--acc);box-shadow:0 0 18px rgba(74,222,128,.5)}.result.ok .ico svg{stroke:#052e14}.result.ok strong{color:var(--green-hi)}
+  .result.used .status{background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.45)}
+  .result.used .ico{background:var(--warn)}.result.used .ico svg{stroke:#3b2700}.result.used strong{color:#fde68a}
+  .result.bad .status{background:rgba(248,113,113,.1);border:1px solid rgba(248,113,113,.45)}
+  .result.bad .ico{background:var(--bad)}.result.bad .ico svg{stroke:#3a0a0a}.result.bad strong{color:#fecaca}
+  .result.loading .ico{border-top-color:var(--acc)}
+  dl.info{gap:14px 16px;padding:4px 2px}
+  dl.info dt{font-size:10.5px;letter-spacing:.14em;color:var(--muted)}
+  dl.info dd{font-size:15.5px}
+  dl.info dd.ref{font-family:var(--mono);font-weight:700;font-size:21px;letter-spacing:.06em;color:var(--gold-hi)}
+  dl.info dd a{color:var(--acc);font-weight:600}
+  dl.info img.idpic{border-color:var(--bd2)}
+  .result button.go{margin-top:18px;padding:16px;font-size:17px}
+  .result.changed{animation:changed2 1.4s ease-out}
+  @keyframes changed2{from{box-shadow:0 0 0 3px var(--acc),0 14px 36px rgba(0,0,0,.4)}}
+  .lookup label{font:700 11px Inter,sans-serif;letter-spacing:.14em;color:var(--muted)}
+  .lookup .row .ghost{padding:12px 16px}
+  .match{border-radius:11px;border-color:var(--bd);background:var(--s3)}
+  .match:hover{border-color:var(--acc-line);background:var(--acc-soft)}
+  .match em{color:var(--warn)}
+  .howto svg{stroke:var(--acc)}
+  .card .howto p{font-size:14px;color:#d7e0da}
+  .auto{gap:12px;border-top-color:var(--bd)}
+  .auto input{appearance:none;-webkit-appearance:none;position:relative;width:40px;height:23px;border-radius:99px;background:rgba(255,255,255,.12);
+    box-shadow:inset 0 0 0 1px var(--bd2);cursor:pointer;transition:background .2s}
+  .auto input::after{content:"";position:absolute;top:3px;left:3px;width:17px;height:17px;border-radius:50%;background:#e5ece7;transition:transform .2s}
+  .auto input:checked{background:var(--acc)}
+  .auto input:checked::after{transform:translateX(17px);background:#052e14}
+  button.live::before{background:var(--acc);box-shadow:0 0 8px var(--acc)}
+
+  /* ---------- a guest's own phone ---------- */
+  .guest .tick{background:var(--acc);box-shadow:0 0 0 7px rgba(74,222,128,.14),0 0 24px rgba(74,222,128,.4)}
+  .guest .tick svg{stroke:#052e14}
+  .guest h2{font-family:var(--head);font-stretch:125%;font-weight:800;font-size:24px;letter-spacing:.01em;text-transform:uppercase}
+  button.save{border-radius:12px;border:1px solid var(--acc-line);background:var(--acc-soft);color:var(--green-hi);font:700 14px Inter,sans-serif;letter-spacing:.04em;text-transform:none}
+  button.save:hover{background:rgba(74,222,128,.2)}
+  dialog.idview{border-radius:16px;border-color:var(--bd2);background:#0c1210}
+  .idv-head a{color:var(--acc)}
+</style>
+</head>
+<body>
+<div class="sky"></div>
+
+<main class="wrap">
+  <header>
+    <img data-logo src="<?!= logoSrc() ?>" alt="Block Screening">
+    <h1>Ticket Check</h1>
+  </header>
+
+  <!-- a guest's own phone (no sign-in) that opened their ticket's QR code -->
+  <section id="guest" hidden>
+    <div class="card guest">
+      <div class="tick" id="guestTick"><svg viewBox="0 0 24 24"><path d="M3 8.5V6h18v2.5a2.5 2.5 0 0 0 0 5V18H3v-4.5a2.5 2.5 0 0 0 0-5z"/><path d="M14 6.5v2M14 11v2M14 15.5v2" stroke-width="2"/></svg></div>
+      <h2 id="guestTitle">Please show this to the staff</h2>
+      <p id="guestNote">This is your e-ticket. The staff at the entrance will scan its QR code to let you in.</p>
+      <div class="eticket" id="eticket">
+        <div class="et-wait"><span class="spin"></span>Preparing your e-ticket…</div>
+        <img id="etImg" alt="">
+      </div>
+      <div class="et-actions" id="guestActions">
+        <button class="save" id="save" type="button" disabled>Save Ticket</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" id="opening" hidden>
+    <h2>Opening the admin page…</h2>
+    <p id="openingNote">Signing you back in.</p>
+  </section>
+
+  <section class="card" id="login" hidden>
+    <div class="sg-ico"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg></div>
+    <p class="sg-kicker">Door scanner</p>
+    <h2>Sign in</h2>
+    <p id="loginNote">For the door staff. Admins use the admin link. This phone stays signed in until you sign out.</p>
+    <form id="loginForm">
+      <label class="sg-field">Username<input class="in" id="user" autocomplete="username" autocapitalize="off" placeholder="e.g. staff1"></label>
+      <label class="sg-field">Password<span class="sg-pw"><input class="in" id="pw" type="password" autocomplete="current-password" placeholder="Your password"><button class="sg-eye" id="pwShow" type="button" aria-label="Show the password">Show</button></span></label>
+      <button class="go" id="signin" type="submit">Sign in</button>
+      <div class="msg" id="loginMsg"></div>
+    </form>
+    <div class="sg-foot"><span>One phone per login</span><span><?= cfg.version ?></span></div>
+  </section>
+  <script>
+    (function(){ var b = document.getElementById('pwShow'), p = document.getElementById('pw');   // show / hide the password
+      b.addEventListener('click', function(){ var show = p.type === 'password'; p.type = show ? 'text' : 'password'; b.textContent = show ? 'Hide' : 'Show';
+        b.setAttribute('aria-label', show ? 'Hide the password' : 'Show the password'); p.focus(); }); })();
+  </script>
+
+  <section id="desk" hidden>
+    <p class="dbline" id="dbInfo" hidden></p>
+    <label class="scan" id="scanBtn">
+      <input type="file" id="snap" accept="image/*" capture="environment">
+      <svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>
+      <span>Scan QR code</span>
+      <small>Opens the camera</small>
+    </label>
+    <p class="scanhint">Take a photo of the guest's QR code. Hold steady, keep it big and straight, avoid glare.</p>
+
+    <div class="card result" id="result" hidden>
+      <div class="status"><span class="ico" id="ico"></span><div><strong id="title"></strong><small id="note"></small></div></div>
+      <dl class="info" id="info">
+        <div class="wide"><dt>Reservation No.</dt><dd class="ref" id="rRef"></dd></div>
+        <div class="wide"><dt>Name</dt><dd id="rName"></dd></div>
+        <div class="wide"><dt>Company</dt><dd id="rCompany"></dd></div>
+        <div><dt>Designation</dt><dd id="rDesignation"></dd></div>
+        <div><dt>Department</dt><dd id="rDepartment"></dd></div>
+        <!-- the photo of their company ID (uploaded with the registration), to compare with the person -->
+        <div class="wide" id="rIdRow" hidden><dt>Company ID</dt><dd><a id="rIdLink" target="_blank" rel="noopener">Open company ID</a><img class="idpic" id="rIdImg" alt="Company ID" hidden></dd></div>
+      </dl>
+      <button class="go" id="checkin" type="button">Check In</button>
+      <div class="msg" id="resultMsg"></div>
+      <button class="live" id="live" type="button" hidden></button>
+    </div>
+
+    <form class="card lookup" id="lookup">
+      <label for="refIn">Reservation no., email or name</label>
+      <div class="row">
+        <input class="in" id="refIn" placeholder="SHOW-XXXXXX or juan@company.com" autocapitalize="off" autocomplete="off" maxlength="120">
+        <button class="ghost" type="submit">Check</button>
+      </div>
+      <div class="matches" id="matches"></div>
+    </form>
+
+    <div class="card">
+      <div class="howto">
+        <svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>
+        <div>
+          <p><b>Tap Scan QR code</b> and take a photo of the guest's QR code (from their email or screenshot). The ticket opens here.</p>
+          <small>No QR code? Type their email, name or reservation number in the box above.</small>
+        </div>
+      </div>
+      <label class="auto"><input type="checkbox" id="autoIn"> Check in automatically when a ticket is scanned</label>
+    </div>
+    <button class="link" id="signout" type="button">Sign out</button>
+  </section>
+
+  <!-- the company ID, big (opened by clicking an ID picture or link) -->
+  <dialog class="idview" id="idview" aria-label="Company ID">
+    <div class="idv-head"><b id="idvTitle">Company ID</b><a id="idvOpen" target="_blank" rel="noopener">Open in Drive</a><button type="button" id="idvClose" aria-label="Close">✕</button></div>
+    <div class="idv-body" id="idvBody"></div>
+  </dialog>
+</main>
+
+<script async src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+<script async src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+(() => {   // everything in its own scope, so the admin page can be loaded in place of this one
+  const CFG = <?!= JSON.stringify(cfg) ?>;
+  const $ = s => document.querySelector(s);
+  const KEY = 'bs-scan-login';   // the login (name:password), kept apart from the admin page's
+  const ICON = {
+    ok:'<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    used:'<svg viewBox="0 0 24 24"><path d="M12 7v6M12 17.5v.01"/></svg>',
+    bad:'<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>',
+    loading:''
+  };
+  let password = '', current = '', seq = 0;
+
+  function errText(err){ return (err && err.message ? err.message : String(err)).replace(/^Exception:\s*/, ''); }
+  // the server said this phone isn't signed in (wrong password, or the login is now used on another device)
+  const LOGGED_OUT = /incorrect (username or )?password|another device|sign in again/i;
+  function remember(pw){ try { pw ? localStorage.setItem(KEY, pw) : localStorage.removeItem(KEY); } catch (e) {} }
+  function remembered(){ try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
+  function cleanRef(v){ return String(v || '').trim().toUpperCase().replace(/[^A-Z0-9._\/-]/g, '').slice(0, 60); }
+
+  // Only the newest ticket request may change the screen: a late answer for the previous guest is ignored once the
+  // next ticket is opened (otherwise it could show the wrong guest as checked in).
+  // A phone that was asleep or has a weak signal can lose the connection, so a request with no answer is given up
+  // after a while, and looking a ticket up is tried once more by itself. Check In is not repeated by itself: staff
+  // see the error and press it again.
+  function call(fn, ref, done, tries){
+    const mine = ++seq, again = tries == null ? 2 : tries;
+    let over = false;
+    const finish = (err, r) => {
+      if (over) return;
+      over = true; clearTimeout(timer);
+      if (mine !== seq) return;
+      if (err && again > 1 && fn !== 'checkInTicket' && !LOGGED_OUT.test(errText(err))) {
+        return setTimeout(() => { if (mine === seq) call(fn, ref, done, again - 1); }, 1500);
+      }
+      done(err, r);
+    };
+    const timer = setTimeout(() => finish(new Error('No answer from the server.')), fn === 'checkInTicket' ? 40000 : 20000);
+    google.script.run
+      .withSuccessHandler(r => finish(null, r))
+      .withFailureHandler(err => finish(err))[fn](password, ref);
+  }
+
+  function showLogin(msg){
+    password = ''; remember(''); $('#dbInfo').hidden = true; stopLive();
+    $('#guest').hidden = true; $('#desk').hidden = true; $('#opening').hidden = true; $('#login').hidden = false;
+    $('#loginNote').textContent = CFG.ref
+      ? 'Sign in to check ticket ' + CFG.ref + '. This phone stays signed in until you sign out.'
+      : 'For the door staff. Admins use the admin link. This phone stays signed in until you sign out.';
+    $('#loginMsg').textContent = msg || ''; $('#loginMsg').style.display = msg ? 'block' : 'none';
+    $('#pw').value = ''; ($('#user').value ? $('#pw') : $('#user')).focus();
+  }
+  function showDesk(){
+    $('#guest').hidden = true; $('#login').hidden = true; $('#opening').hidden = true; $('#desk').hidden = false; loadDbInfo();
+    if (!('BarcodeDetector' in window)) setTimeout(loadZXing, 1500);   // no reader of its own: get ZXing ready now
+  }
+
+  // "Spreadsheet: <name> · tab <tab>" at the top, so staff can see which guest list they are checking against.
+  function loadDbInfo(){
+    google.script.run.withSuccessHandler(d => {
+      const b = document.createElement('b'); b.textContent = d.name;
+      $('#dbInfo').replaceChildren(document.createTextNode('Spreadsheet: '), b, document.createTextNode(' · tab ' + d.tab));
+      $('#dbInfo').hidden = false;
+    }).withFailureHandler(() => {}).getDbInfo(password);
+  }
+
+  function state(kind, title, note){
+    const box = $('#result');
+    box.hidden = false; box.className = 'card result ' + kind;
+    $('#ico').innerHTML = ICON[kind];
+    $('#title').textContent = title; $('#note').textContent = note || '';
+    $('#resultMsg').style.display = 'none';
+  }
+
+  // The photo of the guest's company ID (a Google Drive link from the registration form): shown when Drive lets this
+  // phone see it, with a link to open it either way.
+  function idPicture(url, size){
+    const m = /\/d\/([\w-]{20,})|[?&]id=([\w-]{20,})/.exec(String(url || ''));
+    if (m) return 'https://drive.google.com/thumbnail?id=' + (m[1] || m[2]) + '&sz=w' + (size || 1000);
+    return /^https:\/\/\S+\.(jpe?g|png|webp|gif)(\?|$)/i.test(String(url || '')) ? url : '';
+  }
+  function showCompanyId(url){
+    $('#rIdRow').hidden = !url;
+    if (!url) return;
+    $('#rIdLink').href = url;
+    $('#rIdLink').onclick = $('#rIdImg').onclick = e => { e.preventDefault(); showId(url, $('#rName').textContent); };   // big, in a pop-up window
+    const img = $('#rIdImg'), src = idPicture(url);
+    img.onerror = () => { img.hidden = true; }; img.onload = () => { img.hidden = false; };
+    if (!src) { img.hidden = true; return; }
+    if (img.getAttribute('src') !== src) { img.hidden = true; img.src = src; }
+  }
+
+
+  /* ---------- the company ID, big, in a pop-up window ---------- */
+  // Clicking an ID picture or link opens it here (click outside it, ✕ or Esc to close). The picture comes from Drive in a
+  // large size; if Drive gives no picture (e.g. a PDF, or a file this device can't see), Drive's own viewer is shown
+  // instead. "Open in Drive" opens the file itself.
+  function driveId(url){ const m = /\/d\/([\w-]{20,})|[?&]id=([\w-]{20,})/.exec(String(url || '')); return m ? m[1] || m[2] : ''; }
+  function showId(url, name){
+    const dlg = $('#idview'), body = $('#idvBody'), id = driveId(url);
+    $('#idvTitle').textContent = 'Company ID' + (name ? ' · ' + name : '');
+    $('#idvOpen').href = url;
+    const fallback = () => {
+      if (!id) { const p = document.createElement('p'); p.textContent = 'This picture can’t be shown here. Use “Open in Drive”.'; return body.replaceChildren(p); }
+      const f = document.createElement('iframe'); f.src = 'https://drive.google.com/file/d/' + id + '/preview'; f.title = 'Company ID';
+      body.replaceChildren(f);
+    };
+    const src = idPicture(url, 2000);
+    if (src) { const img = new Image(); img.alt = 'Company ID' + (name ? ' of ' + name : ''); img.onerror = fallback; img.src = src; body.replaceChildren(img); }
+    else fallback();
+    if (!dlg.open) dlg.showModal();
+  }
+  $('#idvClose').addEventListener('click', () => $('#idview').close());
+  $('#idview').addEventListener('click', e => { if (e.target === $('#idview')) $('#idview').close(); });   // outside the picture
+  $('#idview').addEventListener('close', () => { if (!$('#idview').open) $('#idvBody').replaceChildren(); });   // not if opened again meanwhile
+  // an ID picture or link that opens the window (and doesn't also click what it sits on, e.g. a pop-up that would close)
+
+  // quiet = a live update of the ticket already on screen: no scrolling or buzzing.
+  function render(r, ref, quiet){
+    const pending = r.found && r.approved === false;   // registered, but an admin has not approved it yet
+    $('#info').hidden = !r.found;
+    $('#checkin').hidden = !(r.found && !r.checkedIn && !pending);
+    $('#checkin').disabled = false; $('#checkin').textContent = 'Check In';
+    if (!r.found) state('bad', 'Not found', 'No reservation has the number ' + ref + '.');
+    else if (pending && r.declined) state('bad', 'Declined', 'This registration was declined, so it can’t be checked in.');
+    else if (pending) state('bad', 'Not approved', 'This registration is still waiting for approval, so it can’t be checked in. Ask an admin.');
+    else if (r.justCheckedIn) state('ok', 'Checked in', 'Checked in at ' + r.checkedIn + '. Enjoy the show!');
+    else if (r.checkedIn) state('used', 'Already checked in', 'This ticket was already used: ' + r.checkedIn + '.');
+    else state('ok', 'Valid ticket', 'Not checked in yet. Press Check In to let them in.');
+    if (r.found) {
+      $('#rRef').textContent = r.ref; $('#rName').textContent = r.name;
+      $('#rCompany').textContent = r.company.replace(/\.$/, '');
+      $('#rDesignation').textContent = r.designation; $('#rDepartment').textContent = r.department;
+      showCompanyId(r.companyId);
+    }
+    if (!quiet) {
+      $('#result').scrollIntoView({behavior: 'smooth', block: 'start'});
+      buzz(r.justCheckedIn ? 120 : (!r.found || r.checkedIn || pending) ? [80, 60, 80] : 0);
+    }
+    watch(r, ref);
+  }
+
+  /* ---------- the open ticket keeps itself up to date ---------- */
+  // While a ticket is on screen the phone asks the spreadsheet again every few seconds (quietly: nothing pops up on
+  // the laptop), so an admin's edit or undo, a check-in on another phone or a deleted guest shows up by itself.
+  // It waits while the screen is off and stops after a few minutes (tap the "Live" line to start it again).
+  const LIVE_EVERY = 4000, LIVE_FOR = 5 * 60 * 1000;
+  let live = null;   // the ticket being watched: { ref, info, justIn, until, timer }
+
+  function watch(r, ref){
+    const same = live && live.ref === ref;
+    if (live) clearTimeout(live.timer);
+    live = {
+      ref: ref, info: r,
+      justIn: r.justCheckedIn ? r.checkedIn : same ? live.justIn : '',   // a check-in made by this phone stays green
+      until: same ? live.until : Date.now() + LIVE_FOR, timer: null
+    };
+    liveLine();
+    live.timer = setTimeout(peek, LIVE_EVERY);
+  }
+  function stopLive(){ if (live) clearTimeout(live.timer); live = null; $('#live').hidden = true; }
+
+  function peek(){
+    const l = live, mine = seq;
+    if (!l || document.hidden) return;   // with the screen off it waits (see visibilitychange below)
+    if (Date.now() > l.until) return liveLine();
+    if ($('#desk').hidden || $('#result').hidden || $('#result').classList.contains('loading')) return;
+    let over = false;   // no answer in time (phone asleep, weak signal): ask again later instead of stopping
+    const timer = setTimeout(() => { over = true; if (l === live) l.timer = setTimeout(peek, LIVE_EVERY); }, 20000);
+    const first = fn => (...a) => { if (over) return; over = true; clearTimeout(timer); fn(...a); };
+    google.script.run
+      .withSuccessHandler(first(r => {
+        if (l !== live || mine !== seq || current !== l.ref || $('#result').classList.contains('loading')) return;
+        if (r.found && l.justIn && r.checkedIn === l.justIn) r.justCheckedIn = true;
+        if (sameInfo(r, l.info)) { liveLine(); l.timer = setTimeout(peek, LIVE_EVERY); return; }
+        render(r, l.ref, true); changed();
+      }))
+      .withFailureHandler(first(err => {
+        if (l !== live) return;
+        if (LOGGED_OUT.test(errText(err))) return showLogin(errText(err));
+        l.timer = setTimeout(peek, LIVE_EVERY * 2);   // no signal: try again a bit later
+      }))
+      .peekTicket(password, l.ref);
+  }
+  function sameInfo(a, b){
+    const k = r => JSON.stringify([r.found, r.ref, r.name, r.company, r.designation, r.department, r.slot, r.checkedIn, !!r.justCheckedIn, r.approved, r.declined, r.companyId]);
+    return k(a) === k(b);
+  }
+  function changed(){
+    const box = $('#result');
+    box.classList.remove('changed'); void box.offsetWidth; box.classList.add('changed');
+    buzz(60);
+  }
+  function liveLine(){
+    const p = $('#live');
+    if (!live) { p.hidden = true; return; }
+    const paused = Date.now() > live.until;
+    p.hidden = false; p.classList.toggle('paused', paused);
+    p.textContent = paused ? 'Live updates paused · tap to refresh'
+      : 'Live · checked ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  }
+  $('#live').addEventListener('click', () => {
+    if (!live) return;
+    clearTimeout(live.timer); live.until = Date.now() + LIVE_FOR; peek();
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && live) { clearTimeout(live.timer); peek(); } });
+
+  // This tab's memory (kept while the phone reloads the page, gone when the tab is closed): the ticket opened from the
+  // address (a scanned QR link), a check-in this phone made, and a check-in still on its way, so a reload shows the
+  // ticket again instead of scanning it again (nothing new pops up on the laptop, nobody is checked in twice).
+  const TAB = 'bs-tab';
+  function tab(){ try { return JSON.parse(sessionStorage.getItem(TAB) || '{}'); } catch (e) { return {}; } }
+  function setTab(o){ try { sessionStorage.setItem(TAB, JSON.stringify(Object.assign(tab(), o))); } catch (e) {} }
+  function checkedInHere(ref, r){ if (r && r.justCheckedIn) setTab({ inRef: ref, inAt: r.checkedIn }); }
+  // After the sign-in is confirmed: carry on where this tab was before the reload, or open the ticket in the address.
+  function reopen(){
+    const m = tab(), ref = cleanRef(CFG.ref);
+    if (m.pend && Date.now() - m.pend.at < 120000) return quietly(m.pend.ref, true);   // a check-in that may have gone through
+    setTab({ pend: null });
+    if (ref && m.urlRef === ref) return quietly(ref, false);   // the same ticket link reloaded: show it, don't scan it again
+    if (ref) { setTab({ urlRef: ref }); openTicket(ref); }
+    else if ($('#result').classList.contains('loading')) $('#result').hidden = true;
+  }
+  // A ticket as it is now, without scanning it (no pop-up on the laptop, no check-in); green if this phone checked it in.
+  function quietly(ref, wasPending){
+    current = ref; stopLive();
+    $('#info').hidden = true; $('#checkin').hidden = true;
+    state('loading', 'Opening…', ref);
+    call('peekTicket', ref, (err, r) => {
+      if (err) return failed(err);
+      const m = tab();
+      if (r.found && r.checkedIn && ((m.inRef === ref && m.inAt === r.checkedIn) || (wasPending && m.pend && m.pend.ref === ref))) { r.justCheckedIn = true; setTab({ inRef: ref, inAt: r.checkedIn }); }
+      setTab({ pend: null });
+      render(r, ref, true);
+    });
+  }
+
+  // The server could not be reached (or said no): never leave the spinner going; say so, with a way to reload.
+  function failed(err){
+    const msg = errText(err);
+    if (LOGGED_OUT.test(msg)) return showLogin(msg);
+    if ($('#result').classList.contains('loading')) {
+      $('#info').hidden = true; $('#checkin').hidden = true;
+      state('bad', 'No connection', 'Check the signal and scan again. If it keeps happening, reload the scanner.');
+    }
+    const box = $('#resultMsg'), a = document.createElement('a');
+    a.href = CFG.url; a.target = '_top'; a.textContent = 'Reload the scanner';
+    box.replaceChildren(document.createTextNode(msg + ' '), a); box.style.display = 'block';
+  }
+
+  function check(ref){
+    current = cleanRef(ref);
+    if (!current) return;
+    stopLive();
+    $('#info').hidden = true; $('#checkin').hidden = true;
+    state('loading', 'Checking…', current);
+    call('verifyTicket', current, (err, r) => err ? failed(err) : render(r, current));
+  }
+
+  $('#loginForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const btn = $('#signin'); btn.disabled = true; btn.textContent = 'Signing in…';
+    $('#loginMsg').style.display = 'none';
+    const login = $('#user').value.trim().toLowerCase() + ':' + $('#pw').value;
+    google.script.run
+      .withSuccessHandler(who => {
+        const full = who.token ? login + '|' + who.token : login;   // with this device's session (one device per login)
+        password = full;
+        // Opened from a scanned ticket with "Check in automatically" on: signing in also checks the guest in.
+        call(cleanRef(CFG.ref) && autoOn() ? 'checkInTicket' : 'verifyTicket', CFG.ref, (err, r) => {
+          btn.disabled = false; btn.textContent = 'Sign in';
+          if (err) return showLogin(errText(err));
+          remember(password); showDesk();
+          current = cleanRef(CFG.ref);
+          if (current) { setTab({ urlRef: current }); checkedInHere(current, r); render(r, current); }
+        });
+      })
+      .withFailureHandler(err => { btn.disabled = false; btn.textContent = 'Sign in'; showLogin(errText(err)); })
+      .signIn(login, 'scanner');
+  });
+
+  // The card turns into a spinner straight away (the guest's details stay), so staff can see it is saving.
+  $('#checkin').addEventListener('click', () => {
+    const btn = $('#checkin'), before = [$('#result').className, $('#ico').innerHTML, $('#title').textContent, $('#note').textContent];
+    const shown = live && live.info;
+    stopLive();
+    btn.disabled = true; btn.textContent = 'Checking in…';
+    state('loading', 'Checking in…', 'Saving to the spreadsheet. Please wait.');
+    setTab({ pend: { ref: current, at: Date.now() } });   // (if the page reloads before the answer)
+    call('checkInTicket', current, (err, r) => {
+      setTab({ pend: null });
+      if (!err) { checkedInHere(current, r); return render(r, current); }
+      btn.disabled = false; btn.textContent = 'Check In';
+      [$('#result').className, $('#ico').innerHTML, $('#title').textContent, $('#note').textContent] = before;
+      if (shown) watch(shown, current);
+      failed(err);
+    });
+  });
+
+  // Typed into the box: a SHOW-… number or a scanned ticket link (e.g. from a handheld scanner) opens the ticket;
+  // anything else searches names, emails and numbers (which also finds reservation numbers in other formats).
+  function refFrom(v){ const m = String(v || '').trim().toUpperCase().match(/^SHOW[\s-]*([A-Z0-9]{6})$/); return m ? 'SHOW-' + m[1] : ''; }
+  function refFromLink(text){
+    const m = String(text).match(/[?&]ref=([^&#\s]+)/);
+    if (!m) return '';
+    try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; }
+  }
+  // What a ticket QR code holds: a link with ?ref=<number>, or just the number. Other links aren't tickets.
+  function refFromScan(text){
+    const s = String(text || '').trim();
+    return refFromLink(s) || (/^[a-z][a-z0-9+.-]*:/i.test(s) ? '' : s.slice(0, 60));
+  }
+
+  $('#lookup').addEventListener('submit', e => {
+    e.preventDefault();
+    const v = $('#refIn').value.trim();
+    if (!v) return;
+    const ref = refFromLink(v) || refFrom(v);
+    if (ref) { $('#matches').replaceChildren(); $('#refIn').value = ''; return openTicket(ref); }
+    const note = document.createElement('p'); note.className = 'none';
+    note.textContent = v.length < 2 ? 'Type at least 2 letters.' : 'Searching…';
+    $('#matches').replaceChildren(note);
+    if (v.length < 2) return;
+    google.script.run
+      .withSuccessHandler(showMatches)
+      .withFailureHandler(err => {
+        const msg = errText(err);
+        if (LOGGED_OUT.test(msg)) return showLogin(msg);
+        note.textContent = msg;
+      })
+      .findGuests(password, v);
+  });
+
+  function showMatches(list){
+    if (!list.length) {
+      const p = document.createElement('p'); p.className = 'none';
+      p.textContent = 'No guest found. Check the spelling, or try their email.';
+      return $('#matches').replaceChildren(p);
+    }
+    $('#matches').replaceChildren(...list.map(g => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'match';
+      b.innerHTML = '<em></em><b></b><span></span>';
+      b.querySelector('em').textContent = g.declined ? 'Declined' : g.approved === false ? 'Not approved' : g.checkedIn ? 'Already in' : '';
+      b.querySelector('b').textContent = g.name;
+      b.querySelector('span').textContent = g.ref + ' · ' + g.company.replace(/\.$/, '');
+      b.addEventListener('click', () => { $('#matches').replaceChildren(); $('#refIn').value = ''; check(g.ref); });
+      return b;
+    }));
+  }
+
+  /* ---------- check in automatically ---------- */
+  // When on (remembered per phone), a ticket opened from a scan is checked in straight away, so the laptop pops up
+  // with no tap. Guests found by name/email search still need the Check In button.
+  function autoOn(){ return $('#autoIn').checked; }
+  try { $('#autoIn').checked = localStorage.getItem('bs-auto') === '1'; } catch (e) {}
+  $('#autoIn').addEventListener('change', () => { try { localStorage.setItem('bs-auto', autoOn() ? '1' : '0'); } catch (e) {} });
+
+  function openTicket(ref){ autoOn() ? checkInNow(ref) : check(ref); }
+
+  function checkInNow(ref){
+    current = cleanRef(ref);
+    if (!current) return;
+    stopLive();
+    $('#info').hidden = true; $('#checkin').hidden = true;
+    state('loading', 'Checking in…', current);
+    setTab({ pend: { ref: current, at: Date.now() } });
+    call('checkInTicket', current, (err, r) => { setTab({ pend: null }); if (err) return failed(err); checkedInHere(current, r); render(r, current); });
+  }
+
+  function buzz(p){ try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} }
+
+  /* ---------- Scan QR code (photo) ---------- */
+  // Google's frame blocks the live camera, but a photo taken through the file picker is allowed. The QR code is read
+  // from the photo with the browser's own reader when it has one (Android Chrome), then ZXing and jsQR (see readQr).
+  $('#snap').addEventListener('change', async () => {
+    const file = $('#snap').files[0];
+    $('#snap').value = '';   // so the next photo is picked up too
+    if (!file) return;
+    stopLive();
+    $('#scanBtn').classList.add('busy');
+    $('#matches').replaceChildren();
+    $('#info').hidden = true; $('#checkin').hidden = true;
+    state('loading', 'Reading QR code…', '');
+    let text = '', problem = '';
+    try { text = await readQr(file); } catch (e) { problem = e.message; }
+    $('#scanBtn').classList.remove('busy');
+    const ref = refFromScan(text);
+    if (ref) return openTicket(ref);
+    if (problem === 'reader') state('bad', 'Scanner not ready', 'Check the internet connection and try again, or type the reservation number below.');
+    else if (text) state('bad', 'Not a ticket', 'This QR code isn’t a screening ticket.');
+    else state('bad', 'No QR code found', 'Try again with the QR code filling most of the photo, or type the reservation number below.');
+    buzz([80, 60, 80]);
+  });
+
+  // The QR reader (jsQR) is downloaded with the page. If that failed (weak signal when the page opened), it is
+  // downloaded again here instead of needing a page refresh.
+  function loadReader(){
+    if (window.jsQR) return Promise.resolve(true);
+    return new Promise(done => {
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js';
+      s.onload = () => done(!!window.jsQR); s.onerror = () => done(false);
+      document.head.appendChild(s);
+      setTimeout(() => done(!!window.jsQR), 8000);
+    });
+  }
+
+  // The strong QR reader (ZXing), for phones whose browser has no reader of its own (iPhones, some Android browsers) and
+  // for photos the phone's own reader misses: small, tilted, blurry or shiny QR codes. About 1 MB, downloaded once in
+  // the background after sign-in (or when first needed), then kept by the browser.
+  const ZXING = 'https://cdn.jsdelivr.net/npm/barcode-detector@3.2.3/dist/iife/ponyfill.min.js';
+  let zxing = null;   // a promise of ZXing's BarcodeDetector (null when it can't be downloaded)
+  function loadZXing(){
+    if (!zxing) zxing = new Promise(done => {
+      const ready = () => {
+        const api = window.BarcodeDetectionAPI;
+        if (!api) return done(null);
+        try { api.prepareZXingModule && api.prepareZXingModule({ fireImmediately: true }).catch(() => {}); } catch (e) {}   // fetch the 1 MB part now
+        done(api.BarcodeDetector);
+      };
+      if (window.BarcodeDetectionAPI) return ready();
+      const s = document.createElement('script');
+      s.src = ZXING; s.async = true;
+      s.onload = ready;
+      s.onerror = () => { zxing = null; done(null); };   // try again with the next photo
+      document.head.appendChild(s);
+    });
+    return zxing;
+  }
+  const sleep = ms => new Promise(done => setTimeout(done, ms));
+
+  // Reads the QR code from a photo: the phone's own reader first (fast), then ZXing and jsQR on copies of the photo at a
+  // few sizes, and on its middle part enlarged (for a QR code that is small in the photo).
+  // The photo, ready to read. Some phones' photos can't be opened with createImageBitmap (some formats, very large
+  // photos): then the browser's normal picture loading is used instead.
+  async function openPhoto(file){
+    try { return await createImageBitmap(file); } catch (e) {}
+    const img = new Image(), url = URL.createObjectURL(file);
+    try { img.src = url; await img.decode(); } finally { setTimeout(() => URL.revokeObjectURL(url), 60000); }
+    return img;   // has width/height like a bitmap; drawImage and the readers accept it too
+  }
+
+  async function readQr(file){
+    const bmp = await openPhoto(file);
+    try {
+      const native = 'BarcodeDetector' in window;
+      if (native) {
+        try {
+          const codes = await new BarcodeDetector({ formats: ['qr_code'] }).detect(bmp);
+          if (codes.length) return codes[0].rawValue;
+        } catch (e) {}
+      }
+      const [Z, J] = await Promise.all([Promise.race([loadZXing(), sleep(10000)]), loadReader()]);
+      if (!Z && !J) throw new Error('reader');
+      const W = bmp.width, H = bmp.height, big = Math.max(W, H);
+      // which part of the photo (x, y, w, h) at which size: the whole photo smaller, then full size, then the middle half
+      const views = [1400, 2200].filter(m => m < big).map(m => [0, 0, W, H, m]).concat([[0, 0, W, H, Math.min(big, 4000)]],
+        [[W / 4, H / 4, W / 2, H / 2, Math.min(big / 2 * 1.5, 2400)]]);
+      const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
+      for (const [sx, sy, sw, sh, max] of views) {
+        const s = max / Math.max(sw, sh);
+        c.width = Math.round(sw * s); c.height = Math.round(sh * s);
+        x.drawImage(bmp, sx, sy, sw, sh, 0, 0, c.width, c.height);
+        if (Z) {
+          try {
+            const codes = await new Z({ formats: ['qr_code'] }).detect(c);
+            if (codes.length) return codes[0].rawValue;
+          } catch (e) {}
+        }
+        if (J) {
+          const q = jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+          if (q) return q.data;
+        }
+      }
+      return '';
+    } finally {
+      if (bmp.close) bmp.close();
+    }
+  }
+
+  /* ---------- a guest's own phone ---------- */
+  // No sign-in on this phone and a ticket's QR code opened it: it is the guest's own phone. It shows "Please show this
+  // to the staff" and their e-ticket (drawn by the Ticket file), never the scanner or the check-in details.
+  function openGuest(){
+    google.script.run
+      .withSuccessHandler(showGuest)
+      .withFailureHandler(() => showLogin())
+      .getTicket(CFG.ref);
+  }
+  function showGuest(r){
+    $('#login').hidden = true; $('#desk').hidden = true; $('#guest').hidden = false;
+    if (!r.found) {
+      $('#guestTick').hidden = true; $('#eticket').hidden = true; $('#guestActions').hidden = true;
+      $('#guestTitle').textContent = 'Ticket not found';
+      $('#guestNote').textContent = 'We could not find a reservation for this QR code. Please ask the staff at the entrance.';
+      return;
+    }
+    if (r.declined) {   // an admin declined it: no ticket
+      $('#guestTick').hidden = true; $('#eticket').hidden = true; $('#guestActions').hidden = true;
+      $('#guestTitle').textContent = 'Registration not approved';
+      $('#guestNote').textContent = 'Sorry, ' + r.name + ', your registration was not approved, so there is no ticket for it. ' +
+        'If you think this is a mistake, please reply to the email we sent you.';
+      return;
+    }
+    if (r.pending) {   // registered but not approved yet: no ticket or QR code until then
+      $('#guestTick').hidden = true; $('#eticket').hidden = true; $('#guestActions').hidden = true;
+      $('#guestTitle').textContent = 'Waiting for approval';
+      $('#guestNote').textContent = 'Thank you for registering, ' + r.name + '. Your registration is being reviewed. ' +
+        'Once it is approved, we will email you your ticket with the QR code.';
+      return;
+    }
+    window.CFG = CFG;   // the e-ticket drawing reads the event details from here
+    window.showTicket(r);
+  }
+
+  $('#signout').addEventListener('click', () => { CFG.ref = ''; $('#result').hidden = true; showLogin(); });
+
+  // Same phone: carry on with the login used last time. If that login was used
+  // on another device since, this one is signed out and says so.
+  const saved = remembered();
+  if (!saved) cleanRef(CFG.ref) ? openGuest() : showLogin();   // a guest's phone opening their QR code: their ticket
+  else {
+    // The scanner shows straight away (no blank page while the server answers); the server confirms the sign-in in the
+    // background. Without a connection the sign-in is kept and it tries again; only a real sign-out shows the sign-in.
+    password = saved;
+    showDesk();
+    $('#info').hidden = true; $('#checkin').hidden = true;   // (no ticket on screen yet)
+    if (cleanRef(CFG.ref) || tab().pend) state('loading', 'Opening…', cleanRef(CFG.ref) || '');
+    (function confirm(tries){
+      let over = false;
+      const again = () => { if (over) return; over = true; if (!current) { $('#info').hidden = true; $('#checkin').hidden = true; } state('bad', 'No connection', 'Trying again… Check the signal.'); $('#openingNote').textContent = 'No connection. Trying again… Check the signal.'; setTimeout(() => confirm(tries + 1), Math.min(10000, 2000 * (tries + 1))); };
+      const timer = setTimeout(again, 20000);
+      google.script.run
+        .withSuccessHandler(who => {
+          if (over) return; over = true; clearTimeout(timer);
+          if ($('#result').classList.contains('bad') && !current) $('#result').hidden = true;
+          reopen();
+        })
+        .withFailureHandler(err => {
+          if (over) return; clearTimeout(timer);
+          if (LOGGED_OUT.test(errText(err))) { over = true; return showLogin(errText(err)); }
+          again();
+        })
+        .resume(saved, 'scanner');
+    })(0);
+  }
+})();
+</script>
+<?!= include_('Ticket') ?>
+</body>
+</html>

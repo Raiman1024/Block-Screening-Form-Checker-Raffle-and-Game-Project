@@ -1,0 +1,1437 @@
+/**
+ * Block Screening: registration form, door scanner and e-tickets, admin page and game, in one project.
+ * Everything reads and writes the same spreadsheet (CONFIG.SPREADSHEET_LINK): "BLOCK SCREENING PROJECT", tab "Reservations".
+ *
+ * FOUR LINKS, one for each page: the same link with ?page=form, ?page=scanner, ?page=admin or ?page=game at the end (Links.gs).
+ * Staff logins are for the scanner page, admin logins for the admin page.
+ *   Two laptops: admin1 shows door phones staff1 + staff2 (Scanner 1 + 2), admin2 shows staff3 + staff4 (Scanner 3 + 4).
+ *   Guest-list-only admins (CONFIG.GUEST_LIST_ONLY: ad1, ad2, ad3, ad4): the guest list, approvals, tickets and both games
+ *   (turtle race, Doom's Adventure), no door phones.
+ *   The turtle race: an admin chooses each guest's Marvel hero in the guest list (kept in the tab CONFIG.HERO_TAB).
+ *
+ * FILES: Code (this one), Form (saving registrations), Links, Setup, QRCode, and the pages and pictures (HTML files).
+ * To put a change live: save, then Deploy > Manage deployments > pencil (Edit) > Version: New version > Deploy. All four links
+ * get it and stay the same. Never "New deployment" again: it makes a NEW link, and printed QR codes won't open it.
+ */
+
+const CONFIG = {
+  // YOUR GOOGLE SHEET LINK (the whole link). It keeps the registrations.
+  SPREADSHEET_LINK: 'https://docs.google.com/spreadsheets/d/179JJ8r3CO5wGnmrBwOvEM5eJBFh28NaT7YRfVOnlMfU/edit?usp=sharing',
+  // YOUR GOOGLE DRIVE FOLDER LINK (the whole link). The guests' company IDs are saved in it.
+  // '' = the form makes its own folder in the Drive of the account the web app runs as.
+  ID_FOLDER_LINK: 'https://drive.google.com/drive/folders/1WGiAvAg2tFfK1TRVHCy94YdCuSAErQwi?usp=sharing',
+  SHEET_NAME: 'Reservations',              // tab with the guests (made by itself)
+
+  // SIGN-IN names and passwords: admins on the admin page, staff on the scanner page. Every password is now 1 (asked for
+  // on 2026-12-02). Anyone who guesses it can sign in, so put long passwords back (8 letters or more) before the real event.
+  // Add more people as  name: 'password',   (a blank password disables that login; a password can't contain "|")
+  ADMINS: { admin1: '1', admin2: '1',
+            ad1: '1', ad2: '1', ad3: '1', ad4: '1' },
+  STAFF:  { staff1: '1', staff2: '1', staff3: '1', staff4: '1' },   // the four door phones
+  ALLOW_EASY_PASSWORDS: true,              // false = a password shorter than 8 letters, or the same as its name, can't sign in
+  // Which door phones each laptop shows: one Ready window per phone, numbered like the phone (staff1 = Scanner 1).
+  // The laptop's Recent list and pop-ups only show those phones. An admin login not listed here would show every door
+  // phone, with a window for each one listed here.
+  DESKS: {
+    admin1: ['staff1', 'staff2'],
+    admin2: ['staff3', 'staff4']
+  },
+  // Admins (in ADMINS) who only get the guest list: approving, adding and editing guests and the counts, but no door
+  // phones (no Ready windows, no Recent scans). Both games are open to them.
+  GUEST_LIST_ONLY: ['ad1', 'ad2', 'ad3', 'ad4'],
+  ONE_DEVICE_PER_LOGIN: true,              // signing in on another device signs the old one out (e.g. two phones as staff2)
+
+  // THE FORM
+  RESERVATION_CLOSES_AT: Date.parse('2035-03-12T00:00:00+08:00'),   // registration closes at this moment (here: as March 11, 2035 ends: 99 months and 9 days from December 2, 2026; it was 2026-12-06)
+  BLOCK_DUPLICATE_EMAILS: true,            // one reservation per email address
+  MAX_SEATS: 0,                            // 0 = no limit, and "52 / 140 checked in" counts the approved guests. A number, e.g. 200,
+                                           // closes the form once that many have registered and shows "/ 200" everywhere
+  SPONSORS: ['Kestrel Core', 'Tidecraft', 'Orbisvale', 'Pixelharbor', 'Brightquill'],   // only used if the Sponsors file is missing
+  // Full-page background picture of the form. '' = the picture saved in the Background file. To use another one, paste a
+  // Google Drive share link (file shared as "Anyone with the link") or any direct image URL.
+  BACKGROUND_IMAGE: '',
+
+  // THE EVENT, shown on the form, the e-ticket and the emails ('' to hide)
+  EVENT: {
+    film: 'Avengers: Doomsday',
+    date: 'December 16, 2026',
+    time: '1:00 PM',
+    venue: 'CLARK CITY FRONT MALL CINEMAS'
+  },
+  TIMEZONE: 'Asia/Manila',
+
+  // APPROVAL AND EMAILS
+  // New registrations wait for an admin's approval (the "Status" column; empty = pending). Approving emails the guest
+  // their ticket with the QR code. Pending tickets can't be checked in. false = everyone is let in.
+  REQUIRE_APPROVAL: true,
+  EMAIL_FROM_NAME: 'Block Screening',      // the sender name on the emails
+  // E-tickets are sent from this address. It must be added and verified under "Send mail as" in the Gmail of the account
+  // the web app runs as. '' = sent from that account itself.
+  EMAIL_FROM: 'raimansesbreno456@gmail.com',
+
+  // THE E-TICKET'S BACKGROUND: one of the pictures in the TicketBackgrounds file.
+  //   'guest'  = picked at random, but the same guest always gets the same one (phone, email and saved ticket match)
+  //   'random' = a new pick every time a ticket is drawn
+  TICKET_BACKGROUND: 'guest',
+
+  // TABS AND GAMES
+  SCAN_LOG: 'Scanned QR',                  // tab where every scan is listed (one row each); '' = don't list them
+  HERO_TAB: 'Turtle heroes',               // tab with each guest's Marvel hero in the turtle race (chosen in the guest list)
+  STAFF_DOMAIN: '',                        // the organizer's own email domain, e.g. 'mycompany.com': those guests play the
+                                           // games for fun only (never ranked); '' = none
+  GAME_TAB: 'Doom Crossing',               // tab with the guests' game scores
+  GAME_TEST_CODE: 'QWER123'                // typed instead of a reservation number: a test game, as often as you like, never
+                                           // ranked (listed as TEST in the tab and apart on the admin page); '' = none
+};
+
+// Shown small on the sign-in pages, so you can see which version a link is running.
+const VERSION = 'Version 15';
+
+// Columns are found by their header text in row 1, so the checker follows whatever layout the registration script
+// uses. Each entry lists the header names accepted for that column (not case-sensitive).
+const COLUMNS = {
+  ref:         ['Reference', 'Reservation No.', 'Reservation No', 'Reservation Number', 'Ref'],   // not "Ticket No.": a column of its own
+  timestamp:   ['Timestamp', 'Date Registered', 'Registered On'],
+  name:        ['Full Name', 'Name', 'Guest Name'],
+  email:       ['Email', 'Email Address', 'E-mail'],
+  phone:       ['Contact Number', 'Contact No.', 'Phone', 'Phone Number', 'Mobile', 'Mobile Number'],
+  company:     ['Company', 'Company Name'],
+  designation: ['Designation', 'Position', 'Job Title'],
+  department:  ['Department'],
+  checkedIn:   ['Checked In', 'Checked-in', 'Check In', 'Check-in', 'Check In Time'],
+  status:      ['Status', 'Approval', 'Approval Status'],
+  emailed:     ['Ticket Emailed', 'Ticket Sent', 'Emailed'],
+  ticketNo:    ['Ticket No.', 'Ticket No', 'Ticket Number'],
+  companyId:   ['Company ID', 'Company ID Picture', 'Company ID Photo', 'Employee ID']   // a link to the ID photo (Drive)
+};
+
+// The "Scanned QR" tab (CONFIG.SCAN_LOG): its columns, found by header text like the guest list's.
+const LOG_COLUMNS = {
+  at:       ['Scanned At', 'Time', 'Date'],
+  result:   ['Result'],
+  ticketNo: ['Ticket No.', 'Ticket No', 'Ticket Number', 'Slot', 'Slot No.'],
+  ref:      ['Reservation No', 'Reservation No.', 'Reference'],
+  name:     ['Full Name', 'Name'],
+  company:  ['Company'],
+  by:       ['Checked By', 'Scanned By', 'Staff']
+};
+
+
+// The word in the link says which page opens: ?page=form, ?page=scanner, ?page=admin or ?page=game (no word = the form).
+// With four separate deployments (LINK_PAGE in Links.gs) each link opens only its own page, whatever the word is.
+function doGet(e) {
+  const p = (e && e.parameter) || {}, word = String(p.page || '').trim().toLowerCase();
+  const page = LINK_PAGE !== 'all' ? LINK_PAGE : { scanner: 'scanner', verify: 'scanner', admin: 'admin', checkin: 'admin', game: 'game' }[word] || (p.ref ? 'scanner' : 'form');
+  const out = (t, title, zoom) => t.evaluate().setTitle(title)
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1' + (zoom || ''));
+  if (page === 'scanner') return out(page_('Verify', p.ref), 'Ticket Check · Block Screening');
+  if (page === 'admin') return out(page_('Checkin', p.ref), 'Admin · Check-ins');
+  if (page === 'game') return out(page_('Game', p.ref), "Doom's Adventure", ', maximum-scale=1, user-scalable=no, viewport-fit=cover');
+  return out(formPage_(), 'Exclusive Screening');
+}
+
+function page_(file, ref) {
+  const t = HtmlService.createTemplateFromFile(file), l = links_();
+  t.cfg = { event: CONFIG.EVENT, maxSeats: CONFIG.MAX_SEATS, ref: cleanRef_(ref), url: l.scanner || '', gameUrl: l.game || '', version: VERSION, ticketBackground: CONFIG.TICKET_BACKGROUND,
+            ticketUrl: l.scanner ? l.scanner + '&ref=' : '' };   // a ticket's QR code = this + the reservation number
+  return t;
+}
+
+function formPage_() {
+  const t = HtmlService.createTemplateFromFile('Index');
+  t.cfg = {
+    event: CONFIG.EVENT,
+    sponsors: sponsorLogos_(),
+    maxSeats: CONFIG.MAX_SEATS,
+    reservationServerTime: Date.now(),
+    reservationClosesAt: CONFIG.RESERVATION_CLOSES_AT,
+    image: imageUrl_(CONFIG.BACKGROUND_IMAGE),   // the Background file comes later: getBackground()
+    bgVer: pictureVersion_('Background'),        // browsers keep the picture until this changes
+    ticketBackground: CONFIG.TICKET_BACKGROUND
+  };
+  t.filmLogo = pictureSrc_('FilmLogo');   // in the page itself, so it shows at once
+  return t;
+}
+
+/* ---------- sign-in: staff on the scanner page, admins on the admin page ---------- */
+
+// Checks "name:password" and says who it is: 'admin' or 'staff'. One device per login: signing in starts a
+// new session for that name (the token, which the page adds to its login as "name:password|token"), and the device that
+// had it before is signed out at its next request.
+function signIn(login, page) {
+  const role = roleOf_(login);
+  if (role === 'easy') { Utilities.sleep(800); throw new Error('This password is too easy to guess, so it can’t be used. Change it in Code (8 letters or more), then publish a new version.'); }
+  if (!role) { Utilities.sleep(800); throw new Error('Incorrect username or password.'); }
+  if (otherPage_(role, page)) { Utilities.sleep(800); throw new Error(role === 'admin' ? 'This login is for the admin link (it ends in ?page=admin).' : 'This login is for the scanner link (it ends in ?page=scanner).'); }
+  if (role === 'admin') gamePastOnce_();
+  return { role: role, token: CONFIG.ONE_DEVICE_PER_LOGIN ? startSession_(parseLogin_(login).name) : '' };
+}
+
+// Once, the first time an admin opens the admin page after this version: the tabs older versions made for each "Reset
+// scores" ("Doom Crossing · reset <date> by <admin>") moved into the one past-games tab (gamePastTidy_). Remembered when
+// done (a script property), so it costs nothing after; never in the way of signing in.
+function gamePastOnce_() {
+  try {
+    const props = PropertiesService.getScriptProperties();
+    if (props.getProperty('gamePastTidied') === '1') return;
+    const ss = openSpreadsheet_(), pre = CONFIG.GAME_TAB + ' · reset ';
+    if (ss.getSheets().some(s => s.getName().indexOf(pre) === 0)) {
+      const lock = LockService.getScriptLock();
+      if (!lock.tryLock(5000)) return;
+      try { gamePastTidy_(ss); } finally { lock.releaseLock(); }
+    }
+    if (!ss.getSheets().some(s => s.getName().indexOf(pre) === 0)) props.setProperty('gamePastTidied', '1');
+  } catch (e) {}
+}
+
+// A page that was opened again on the same device (refresh, new tab) carries on with its session instead of starting
+// a new one, so two devices never keep signing each other out.
+function resume(login, page) {
+  const role = roleOf_(login);
+  if (!role || role === 'easy' || otherPage_(role, page)) { Utilities.sleep(800); throw new Error('Incorrect username or password.'); }
+  checkSession_(login);
+  if (role === 'admin') gamePastOnce_();
+  return { role: role };
+}
+
+
+
+/* ---------- test guests (temporary: for trying the turtle race; remove these two with the guests) ---------- */
+
+// Run addTestGuests from the editor (choose it, then Run) to add 170 made-up guests at the end of the guest tab:
+// approved and checked in (so they race as "Checked-in guests"), reservation numbers TEST-001 to TEST-170, company
+// "TEST DATA", emails @example.com (a domain kept for testing, so nothing can reach a real person). No emails are sent.
+// Running it again only adds the ones missing (e.g. after an earlier, smaller batch). Run removeTestGuests to take
+// exactly those rows out again (and any heroes chosen for them).
+const TEST_GUESTS = 170;
+
+function addTestGuests() {
+  ownerOnly_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const db = db_();
+    const have = new Set(db.data.filter(r => testRow_(db, r)).map(r => String(r[db.col.ref - 1]).trim().toUpperCase()));
+    const missing = [];
+    for (let i = 0; i < TEST_GUESTS; i++) if (!have.has('TEST-' + ('00' + (i + 1)).slice(-3))) missing.push(i);
+    if (!missing.length) throw new Error('The ' + TEST_GUESTS + ' test guests are already in the list. Run removeTestGuests to take them out.');
+    const FIRST = ['Juan', 'Maria', 'Jose', 'Ana', 'Pedro', 'Rosa', 'Carlo', 'Liza', 'Mark', 'Joy', 'Paolo', 'Grace', 'Ramon', 'Kris', 'Angelo',
+      'Bea', 'Miguel', 'Trisha', 'Rafael', 'Carmela', 'Jerome', 'Nicole', 'Gabriel', 'Patricia', 'Daniel', 'Camille', 'Joshua', 'Andrea', 'Christian', 'Kim'];
+    const LAST = ['Dela Cruz', 'Santos', 'Reyes', 'Garcia', 'Mendoza', 'Torres', 'Navarro', 'Villanueva', 'Bautista', 'Aquino',
+      'Castillo', 'Ramos', 'Flores', 'Gonzales', 'Lopez', 'Rivera', 'Domingo', 'Mercado', 'Pascual', 'Salazar'];
+    const now = new Date();
+    missing.forEach(i => {
+      const row = db.head.map(() => ''), num = ('00' + (i + 1)).slice(-3);
+      const set = (k, v) => { if (db.col[k]) row[db.col[k] - 1] = v; };
+      set('ref', 'TEST-' + num);
+      set('timestamp', now);
+      set('name', FIRST[i % FIRST.length] + ' ' + LAST[(i + 7 * Math.floor(i / FIRST.length)) % LAST.length]);   // all different names
+      set('email', 'test.guest' + num + '@example.com');
+      set('phone', "'0917" + ('000000' + (i + 1)).slice(-7));
+      set('company', 'TEST DATA');
+      set('designation', 'Test guest');
+      set('department', 'Testing');
+      set('status', 'Approved');
+      set('checkedIn', now);
+      db.sh.appendRow(row);   // one at a time, so a real registration arriving meanwhile is never overwritten
+    });
+    SpreadsheetApp.flush();
+    console.log('Added ' + missing.length + ' test guests' + (have.size ? ' (' + have.size + ' were already there)' : '') +
+      '. TEST-001 to TEST-' + TEST_GUESTS + ' are in the list now. Take them out with removeTestGuests.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function removeTestGuests() {
+  ownerOnly_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const db = db_(), rows = [];
+    db.data.forEach((r, i) => { if (testRow_(db, r)) rows.push(i + 2); });
+    // from the bottom up (so the rows above keep their numbers), rows next to each other in one go
+    for (let k = rows.length - 1; k >= 0;) {
+      const end = rows[k];
+      let start = end;
+      while (--k >= 0 && rows[k] === start - 1) start = rows[k];
+      db.sh.deleteRows(start, end - start + 1);
+    }
+    // their heroes chosen in the guest list (the "Turtle heroes" tab)
+    const hs = db.sh.getParent().getSheetByName(CONFIG.HERO_TAB);
+    if (hs && hs.getLastRow() > 1) {
+      const refs = hs.getRange(2, 1, hs.getLastRow() - 1, 1).getValues();
+      for (let i = refs.length - 1; i >= 0; i--) if (/^TEST-\d{3}$/i.test(String(refs[i][0]).trim())) hs.deleteRow(i + 2);
+    }
+    SpreadsheetApp.flush();
+    console.log('Removed ' + rows.length + ' test guests.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// A row added by addTestGuests: reservation number TEST-### and an @example.com email.
+function testRow_(db, r) {
+  return /^TEST-\d{3}$/i.test(String(r[db.col.ref - 1]).trim()) && (!db.col.email || /@example\.com$/i.test(String(r[db.col.email - 1]).trim()));
+}
+
+/* ---------- ticket check (door staff; the admin password works too) ---------- */
+
+// Opening a ticket (scan or typed number). A used or unknown ticket is also flagged on the laptop screen.
+function verifyTicket(password, ref) {
+  checkPassword_(password, true);
+  const db = db_();
+  const t = findTicket_(db, ref);
+  const info = ticketInfo_(t);
+  if (cleanRef_(ref) && (!t || info.checkedIn || !info.approved)) {
+    const ev = scanEvent_(db, t, ref, false);
+    ev.by = loginName_(password);   // which door phone (login) scanned it, shown on the laptop
+    postScan_(ev);
+    logScan_(db, ev, loginName_(password));
+  }
+  return info;
+}
+
+// The ticket on a door phone's screen asks again every few seconds, so changes show up by themselves (an admin's edit
+// or undo, a check-in on another phone, a deleted guest). Unlike verifyTicket, it never pops up on the laptop.
+function peekTicket(password, ref) {
+  checkPassword_(password, true);
+  return ticketInfo_(findTicket_(db_(), ref));
+}
+
+// One lock and one read of the sheet, so the phone gets its answer fast.
+function checkInTicket(password, ref) {
+  checkPassword_(password, true);
+  let info, just = false, db, ev;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    db = db_();
+    const t = findTicket_(db, ref);
+    if (t && t.g.checkedIn === '' && approved_(t.g)) {   // unknown, used or not approved: leave it as it is
+      t.g.checkedIn = new Date();
+      db.sh.getRange(t.row, db.col.checkedIn).setValue(t.g.checkedIn);
+      db.data[t.row - 2][db.col.checkedIn - 1] = t.g.checkedIn;   // so the arrival count includes this guest
+      SpreadsheetApp.flush();   // saved before the next phone may read
+      just = true;
+    }
+    info = ticketInfo_(t);
+    ev = scanEvent_(db, t, ref, just);
+    ev.by = loginName_(password);   // which door phone (login) scanned it, shown on the laptop
+    addScan_(ev);   // pops up on the laptop screen
+  } finally {
+    lock.releaseLock();
+  }
+  logScan_(db, ev, loginName_(password));   // after the lock, so the other door phones aren't kept waiting
+  return just ? Object.assign(info, { justCheckedIn: true }) : info;
+}
+
+// Search by name, email or reservation number, for guests who can't show their QR code.
+function findGuests(password, query) {
+  checkPassword_(password, true);
+  const q = String(query || '').trim().toLowerCase();
+  const db = db_();
+  if (q.length < 2 || !db.rows) return [];
+  const out = [];
+  db.data.forEach((r, i) => {
+    const g = guest_(r, db.col);
+    if (out.length < 8 && [g.ref, g.name, g.email].join(' ').toLowerCase().indexOf(q) !== -1) {
+      out.push({ ref: g.ref, name: g.name, company: g.company, slot: i + 1, checkedIn: g.checkedIn !== '', approved: approved_(g), declined: declined_(g) });
+    }
+  });
+  return out;
+}
+
+// Name of the shared spreadsheet and tab, shown on the staff and admin pages (admins also get a link to open it).
+function getDbInfo(password) {
+  checkPassword_(password, true);
+  const db = db_(), ss = db.sh.getParent();
+  return { name: ss.getName(), tab: db.sh.getName(), url: roleOf_(password) === 'admin' ? ss.getUrl() : '' };
+}
+
+/* ---------- admin page: live check-ins (admin password) ---------- */
+
+// First load of the admin page: arrival count, this laptop's door phones (one Ready window each) and their latest
+// scans. Also checks the password.
+function getCheckInSummary(password) {
+  checkPassword_(password, false);
+  const db = db_(), desk = deskOf_(password);
+  return { arrived: arrived_(db), total: CONFIG.MAX_SEATS || expected_(db), desk: desk,
+           scans: recentScans_().filter(s => onDesk_(desk, s)) };
+}
+
+// The admin page asks for scans newer than `since` (the id of the last one it has) every 1.5 seconds; only the scans of
+// this laptop's door phones.
+function getScans(password, since) {
+  checkPassword_(password, false);
+  const desk = deskOf_(password);
+  return recentScans_().filter(s => s.id > (Number(since) || 0) && onDesk_(desk, s));
+}
+
+// This laptop's door phones (CONFIG.DESKS): { scanners: ['staff1', 'staff2'], all: false }. An admin login with no desk
+// sees every phone (all: true), with a window for each phone of every desk. A guest-list-only admin (CONFIG.GUEST_LIST_ONLY)
+// sees none: { scanners: [], all: false, listOnly: true }.
+function deskOf_(login) {
+  const name = loginName_(login), desks = CONFIG.DESKS || {};
+  if ((CONFIG.GUEST_LIST_ONLY || []).map(n => String(n).toLowerCase()).indexOf(name) !== -1) return { scanners: [], all: false, listOnly: true };
+  if (Array.isArray(desks[name])) return { scanners: desks[name].map(s => String(s).toLowerCase()), all: false };
+  const every = [];
+  Object.keys(desks).forEach(k => (desks[k] || []).forEach(s => { s = String(s).toLowerCase(); if (every.indexOf(s) === -1) every.push(s); }));
+  return { scanners: every, all: true };
+}
+
+function onDesk_(desk, scan) {
+  return desk.all || desk.scanners.indexOf(String(scan.by || '').toLowerCase()) !== -1;
+}
+
+// Empties this laptop's "Recent" list (e.g. after testing): only its own door phones' scans, so the other laptop keeps
+// its list. Check-ins saved in the spreadsheet are not touched.
+function clearScans(password) {
+  checkPassword_(password, false);
+  const desk = deskOf_(password), lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const keep = desk.all ? [] : recentScans_().filter(s => !onDesk_(desk, s));
+    PropertiesService.getScriptProperties().setProperty('scans', JSON.stringify(keep));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ---------- admin page: guest list (admin password) ---------- */
+
+function getResponses(password) {
+  checkPassword_(password, false);
+  const db = db_();
+  const rows = db.data.map(r => db.head.map((h, i) => r[i] == null ? '' : r[i]));   // same width as the headers
+  const count = {};
+  rows.forEach(r => { const c = db.col.company ? String(r[db.col.company - 1]).trim() : ''; if (c) count[c] = (count[c] || 0) + 1; });
+  return {
+    headers: db.head.slice(0, db.width),
+    maxSeats: CONFIG.MAX_SEATS,
+    approval: !!CONFIG.REQUIRE_APPROVAL,
+    companies: Object.keys(count).sort((a, b) => count[b] - count[a]),
+    cols: Object.keys(COLUMNS).reduce((o, k) => { o[k] = db.col[k] - 1; return o; }, {}),   // 0-based; -1 = none
+    rows: rows.map(r => r.map(v => v instanceof Date ? Utilities.formatDate(v, CONFIG.TIMEZONE, 'yyyy-MM-dd HH:mm') : String(v))),
+    prizeEligible: prizeRefs_(db),
+    heroes: heroMap_(db.sh.getParent())   // the turtle race: each guest's chosen Marvel hero
+  };
+}
+
+/* ---------- the turtle race: which Marvel hero each guest is (chosen by an admin, kept in its own tab) ---------- */
+
+const HERO_KEYS = ['spider', 'iron', 'hulk', 'thor', 'cap', 'panther', 'strange', 'ant', 'torch', 'thing', 'loki', 'doom'];
+
+// { reservation number: hero } from the "Turtle heroes" tab (CONFIG.HERO_TAB); {} while there is none.
+function heroMap_(ss) {
+  const map = {};
+  try {
+    const sh = CONFIG.HERO_TAB && ss.getSheetByName(CONFIG.HERO_TAB);
+    if (!sh || sh.getLastRow() < 2) return map;
+    sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(([ref, hero]) => {
+      const r = String(ref).trim().toUpperCase(), h = String(hero).trim().toLowerCase();
+      if (r && HERO_KEYS.indexOf(h) !== -1) map[r] = h;
+    });
+  } catch (e) { console.log('Could not read "' + CONFIG.HERO_TAB + '": ' + e.message); }
+  return map;
+}
+
+// A laptop admin chooses a guest's hero ('' = back to random). Guest-list-only accounts can't. Returns all the choices.
+function setHero(password, ref, hero) {
+  checkPassword_(password, false);
+  const r = String(ref || '').trim().toUpperCase(), h = String(hero || '').trim().toLowerCase();
+  if (h && HERO_KEYS.indexOf(h) === -1) throw new Error('Unknown hero.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const db = db_(), ss = db.sh.getParent();
+    if (!r || !findTicket_(db, r)) throw new Error('No guest with reservation number ' + r + '.');
+    let sh = ss.getSheetByName(CONFIG.HERO_TAB);
+    if (!sh) {
+      sh = ss.insertSheet(CONFIG.HERO_TAB);
+      sh.appendRow(['Reference', 'Hero', 'Chosen by', 'Chosen at']);
+      sh.getRange(1, 1, 1, 4).setFontWeight('bold');
+    }
+    const last = sh.getLastRow(), refs = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues().map(x => String(x[0]).trim().toUpperCase()) : [];
+    const i = refs.indexOf(r);
+    if (!h) { if (i !== -1) sh.deleteRows(i + 2, 1); }
+    else if (i !== -1) sh.getRange(i + 2, 2, 1, 3).setValues([[h, loginName_(password), new Date()]]);
+    else sh.appendRow([r, h, loginName_(password), new Date()]);
+    SpreadsheetApp.flush();
+    return heroMap_(ss);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// The turtle race's start sound (the organisers' file, kept as text in RaceSound): fetched when the race opens, so the
+// dashboard itself stays light. Any admin.
+function getRaceSound(password, part) {   // part 'suite': the music for longer races (RaceSuite)
+  checkPassword_(password, false);
+  return HtmlService.createHtmlOutputFromFile(part === 'suite' ? 'RaceSuite' : 'RaceSound').getContent().replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, '');
+}
+
+/* ---------- Doom Crossing: the guests' game (?page=game, no sign-in) ---------- */
+
+// A guest types their reservation number and may play as many games as they like. When they are happy with a game's
+// score they submit it, and it is saved with their reservation (so under their registered name) in the "Doom Crossing"
+// tab (CONFIG.GAME_TAB). Once a reservation has submitted, it can't play again: the game shows its score instead, on any
+// phone. The first Play makes the reservation's row; Submit fills in the score. To let a guest play again after
+// submitting, delete their row in the tab (Reset scores on the admin page clears them all).
+// These don't take the script lock (the door phones' check-ins use it), so a crowd of guests never holds up check-ins:
+// appendRow is atomic, and only the FIRST row of a reservation counts, so two phones starting at once share that row.
+const GAME_HEAD = ['Reference', 'Registered Name', 'Company', 'Games Played', 'Note', 'Score', 'Started At',
+                   'Submitted At', 'Seconds Since Start', 'Ended By', 'Run ID'];
+const GAME_ENDS = { car: 'Hit by a car', train: 'Hit by a train', slow: 'Too slow', left: 'Page closed', victory: 'Galactus defeated', space: 'Destroyed in space' };
+
+// The tab (made with its headers the first time; only that is done under the lock, once).
+function gameTab_(ss) {
+  let sh = ss.getSheetByName(CONFIG.GAME_TAB);
+  if (sh) return sh;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    sh = ss.getSheetByName(CONFIG.GAME_TAB);
+    if (!sh) {
+      sh = ss.insertSheet(CONFIG.GAME_TAB);
+      sh.getRange(1, 1, 1, GAME_HEAD.length).setValues([GAME_HEAD]).setFontWeight('bold');
+      sh.setFrozenRows(1);
+      SpreadsheetApp.flush();
+    }
+    return sh;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// A tab made by an earlier version has other header names (same columns): they are brought up to date.
+function gameHead_(sh) {
+  if (!sh) return;
+  const h = sh.getRange(1, 1, 1, GAME_HEAD.length).getValues()[0].map(v => String(v).trim());
+  if (h.join('|') !== GAME_HEAD.join('|')) sh.getRange(1, 1, 1, GAME_HEAD.length).setValues([GAME_HEAD]).setFontWeight('bold');
+}
+
+function gameRows_(sh) {
+  const last = sh ? sh.getLastRow() : 0;
+  return last < 2 ? [] : sh.getRange(2, 1, last - 1, GAME_HEAD.length).getValues();
+}
+
+// The test account (CONFIG.GAME_TEST_CODE, typed with or without "SHOW-"): plays and submits as often as wanted, one
+// "TEST" row per submitted score, and is never counted in the ranks, the number of players or the top score.
+const GAME_TEST_REF = 'TEST';
+function gameTest_(ref) {
+  const code = String(CONFIG.GAME_TEST_CODE || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return !!code && String(ref || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^SHOW/, '') === code;
+}
+const gameTestRow_ = r => String(r[0]).trim().toUpperCase() === GAME_TEST_REF;
+const gameDone_ = r => r[5] !== '' && r[5] != null;
+
+// The submitted rows, only the first row of each reservation (test games left out).
+function gameScores_(rows) {
+  const seen = {}, eligible = prizeRefs_(db_());
+  return rows.filter(r => {
+    const k = norm_(r[0]);
+    if (!k || seen[k] || gameTestRow_(r) || !eligible[k]) return false;
+    seen[k] = true;
+    return gameDone_(r);
+  });
+}
+
+// Rank (1 = best; the same score shares a rank), how many have submitted, and the best score.
+function gameRank_(rows, score) {
+  const done = gameScores_(rows);
+  return {
+    rank: 1 + done.filter(r => Number(r[5]) > score).length,
+    players: done.length,
+    best: done.reduce((m, r) => Math.max(m, Number(r[5]) || 0), 0)
+  };
+}
+
+// When "Reset scores" was last pressed (ms; 0 = never), kept in a script property. Each phone remembers it from its own
+// Play, and asks for it again when the game page opens (gameResetAt): if there was a reset since, the phone forgets its
+// old score and games, so everyone really can play again. (Only a submitted row stops a reservation, so a phone
+// forgetting can never give anyone a second submission.)
+function gameResetAt_() { return Number(PropertiesService.getScriptProperties().getProperty('gameReset') || 0); }
+function gameResetAt() { return gameResetAt_(); }
+
+// Three-life game protocol. Existing score-sheet columns are unchanged.
+// The Note cell stores the active life and the best completed score until final submission.
+const GAME_LIVES = 3;
+const GAME_PERSONAL_DOMAINS = new Set(['gmail.com','googlemail.com','yahoo.com','yahoo.com.ph','ymail.com','rocketmail.com','hotmail.com','outlook.com','live.com','msn.com','icloud.com','me.com','mac.com','aol.com','proton.me','protonmail.com','pm.me','gmx.com','gmx.net','mail.com','yandex.com','zoho.com','example.com']);
+
+// Shared manual prize exclusions; restoring never overrides automatic email exclusions.
+function prizeExclusions_() {
+  try { const v = JSON.parse(PropertiesService.getScriptProperties().getProperty('prizeExcludedRefs') || '[]'); return Array.isArray(v) ? v.map(norm_) : []; } catch(e) { return []; }
+}
+function prizeRefs_(db) {
+  const excluded = new Set(prizeExclusions_()), eligible = {};
+  db.data.forEach(r => { const g = guest_(r, db.col); if (!gamePractice_(g.email) && !excluded.has(norm_(g.ref))) eligible[norm_(g.ref)] = true; });
+  return eligible;
+}
+function prizeGuestList_() {
+  const db = db_(), excluded = new Set(prizeExclusions_());
+  return db.data.map(r => {
+    const g = guest_(r, db.col), manual = excluded.has(norm_(g.ref)), automatic = gamePractice_(g.email);
+    const reasons = [];
+    if (automatic) reasons.push(!String(g.email || '').trim() ? 'Missing email' : staffDomain_(String(g.email).trim().toLowerCase().split('@').pop()) ? 'Organizer email' : 'Personal or invalid email');
+    if (manual) reasons.push('Manually excluded');
+    return {ref:String(g.ref || ''),name:String(g.name || ''),email:String(g.email || ''),company:String(g.company || ''),manual:manual,automatic:automatic,eligible:!manual && !automatic,reason:reasons.join(' · ') || 'Qualifying company email'};
+  }).filter(g => g.ref || g.name).sort((a,b) => a.name.localeCompare(b.name));
+}
+function setPrizeExclusion(password, ref, exclude) {
+  checkPassword_(password, false);
+  if (typeof exclude !== 'boolean') throw new Error('Choose Exclude or Restore.');
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const db = db_(), ticket = findTicket_(db, ref);
+    if (!ticket) throw new Error('Reservation not found. Enter the full reservation number.');
+    const key = norm_(ticket.g.ref), refs = prizeExclusions_().filter(r => r !== key);
+    if (exclude) refs.push(key);
+    PropertiesService.getScriptProperties().setProperty('prizeExcludedRefs', JSON.stringify(refs));
+    return {refs:refs, ref:ticket.g.ref, name:ticket.g.name, automatic:gamePractice_(ticket.g.email)};
+  } finally { lock.releaseLock(); }
+}
+
+function gamePractice_(email, ref) {
+  if (ref && prizeExclusions_().includes(norm_(ref))) return true;
+  const m = /^[^\s@]+@([^\s@]+\.[^\s@]+)$/.exec(String(email || '').trim().toLowerCase());
+  if (!m) return true;
+  const domain = m[1];
+  return GAME_PERSONAL_DOMAINS.has(domain) || /^(?:yahoo|hotmail|outlook|live|gmx|yandex)\.[a-z.]+$/.test(domain) || staffDomain_(domain);
+}
+// The organizer's own email domain (CONFIG.STAFF_DOMAIN) or one under it.
+function staffDomain_(domain) {
+  const d = String(CONFIG.STAFF_DOMAIN || '').trim().toLowerCase().replace(/^@/, '');
+  return !!d && (domain === d || domain.endsWith('.' + d));
+}
+function gameGuest_(ref) {
+  const db = db_(), t = findTicket_(db, ref);
+  if (!t) throw new Error('We couldn’t find that reservation number. It’s on your e-ticket.');
+  if (declined_(t.g)) throw new Error('This reservation number can’t be used to play.');
+  if (!approved_(t.g)) throw new Error('This registration is still waiting for approval.');
+  return { ss: db.sh.getParent(), guest: t.g };
+}
+function gameWithLock_(fn) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { const result = fn(); SpreadsheetApp.flush(); return result; }
+  finally { lock.releaseLock(); }
+}
+function gameLifeState_(r) {
+  const note = String(r[4] || '');
+  if (note.indexOf('LIVES:') === 0) {
+    const s = JSON.parse(note.slice(6));
+    return { games: Number(r[3]) || 0, active: String(s.active || ''), last: String(s.last || ''), high: Number(s.high) || 0 };
+  }
+  // Legacy unfinished rows never had individual lives registered on the server.
+  return { games: 0, active: '', last: '', high: 0 };
+}
+function gameNote_(s) { return 'LIVES:' + JSON.stringify({active:s.active,last:s.last,high:s.high}); }
+function gameResult_(rows,r,test) {
+  return Object.assign(gameRank_(rows,Number(r[5]) || 0), {submitted:true,score:Number(r[5]) || 0,games:Number(r[3]) || GAME_LIVES,name:String(r[1]),test:test,reset:gameResetAt_()});
+}
+function gameLocate_(rows,ref,token,test) {
+  if (!token) throw new Error('Missing game session. Please enter your reservation again.');
+  const i = test ? rows.findIndex(r => gameTestRow_(r) && String(r[10]) === String(token)) : rows.findIndex(r => norm_(r[0]) === norm_(cleanRef_(ref)));
+  if (i < 0 || String(rows[i][10]) !== String(token)) throw new Error('Game session expired or scores were reset. Please enter your reservation again.');
+  return i;
+}
+function gameLifeId_(life) {
+  if (typeof life !== 'string' || !/^life-[a-z0-9]+-[a-z0-9]+$/.test(life) || life.length > 100) throw new Error('Invalid life ID. Please enter your reservation again.');
+  return life;
+}
+function gameStart(ref, token) {
+  const test = gameTest_(ref), info = test ? null : gameGuest_(ref);
+  const ss = test ? openSpreadsheet_() : info.ss;
+  if (!test && gamePractice_(info.guest.email, info.guest.ref)) {
+    const reset = gameResetAt_();
+    // No row or score is written for practice guests. The client remembers their lives locally.
+    return {practice:true,token:'practice:'+norm_(info.guest.ref)+':'+reset,name:info.guest.name,reset:reset,best:gameRank_(gameRows_(ss.getSheetByName(CONFIG.GAME_TAB)),0).best,games:0,highScore:0};
+  }
+  gameTab_(ss); // Create the sheet before taking the shared lock (gameTab_ has its own creation lock).
+  return gameWithLock_(() => {
+    const sh = ss.getSheetByName(CONFIG.GAME_TAB), rows = gameRows_(sh), reset = gameResetAt_();
+    const i = test ? rows.findIndex(r => gameTestRow_(r) && token && String(r[10]) === String(token)) : rows.findIndex(r => norm_(r[0]) === norm_(info.guest.ref));
+    if (i >= 0) {
+      const r = rows[i];
+      if (gameDone_(r)) return gameResult_(rows,r,test);
+      const s = gameLifeState_(r);
+      return {token:String(r[10]),name:String(r[1]),test:test,best:gameRank_(rows,0).best,reset:reset,games:s.games,highScore:s.high,activeLife:s.active};
+    }
+    const run = Utilities.getUuid(), name = test ? 'Test account' : info.guest.name;
+    sh.appendRow([test ? GAME_TEST_REF : info.guest.ref,cell_('name',name),test ? '' : cell_('company',info.guest.company),0,gameNote_({active:'',last:'',high:0}),'',new Date(),'','','',run]);
+    return {token:run,name:name,test:test,best:gameRank_(rows,0).best,reset:reset,games:0,highScore:0,activeLife:''};
+  });
+}
+function gameBegin(ref, token, life) {
+  life = gameLifeId_(life);
+  const test = gameTest_(ref), info = test ? null : gameGuest_(ref);
+  if (!test && gamePractice_(info.guest.email, info.guest.ref)) throw new Error('Practice games cannot submit scores. Please enter your reservation again.');
+  return gameWithLock_(() => {
+    const sh = openSpreadsheet_().getSheetByName(CONFIG.GAME_TAB), rows = gameRows_(sh);
+    const i = gameLocate_(rows,ref,token,test), r = rows[i];
+    if (gameDone_(r)) return gameResult_(rows,r,test);
+    const s = gameLifeState_(r);
+    if (s.active === life) return {games:s.games,highScore:s.high}; // retry after a lost response
+    if (s.active || s.last === life || s.games >= GAME_LIVES) throw new Error('A previous life must be finished before starting another. Re-enter your reservation.');
+    s.games++; s.active = life;
+    sh.getRange(i+2,4,1,2).setValues([[s.games,gameNote_(s)]]);
+    return {games:s.games,highScore:s.high};
+  });
+}
+function gameFinish(ref, token, life, score, why) {
+  life = gameLifeId_(life);
+  if (typeof score !== 'number' || !Number.isInteger(score) || score < 0 || score > 100000) throw new Error('That score can’t be saved.');
+  const test = gameTest_(ref), info = test ? null : gameGuest_(ref);
+  if (!test && gamePractice_(info.guest.email, info.guest.ref)) throw new Error('Practice games cannot submit scores.');
+  return gameWithLock_(() => {
+    const sh = openSpreadsheet_().getSheetByName(CONFIG.GAME_TAB), rows = gameRows_(sh);
+    const i = gameLocate_(rows,ref,token,test), r = rows[i];
+    if (gameDone_(r)) return gameResult_(rows,r,test);
+    const s = gameLifeState_(r);
+    if (s.last === life) return {submitted:false,games:s.games,score:s.high}; // idempotent retry
+    if (s.active !== life) throw new Error('This life is not active. Please enter your reservation again.');
+    const started = r[6] instanceof Date ? r[6].getTime() : 0, secs = started ? Math.round((Date.now()-started)/1000) : 0;
+    if (score > 0 && (!started || secs < score*0.05)) throw new Error('That score can’t be saved.');
+    s.high = Math.max(s.high,score); s.active = ''; s.last = life;
+    if (s.games < GAME_LIVES) {
+      sh.getRange(i+2,4,1,2).setValues([[s.games,gameNote_(s)]]);
+      return {submitted:false,games:s.games,score:s.high};
+    }
+    // Finalize in one contiguous write. The Score cell stays blank until life 3 finishes.
+    sh.getRange(i+2,4,1,7).setValues([[s.games,test ? 'Test' : '',s.high,r[6],new Date(),secs,GAME_ENDS[why] || '']]);
+    r[3] = s.games; r[5] = s.high;
+    return gameResult_(rows,r,test);
+  });
+}
+// Do not let an older cached client bypass the three-life protocol.
+function gameSubmit(ref, token, score, why, games) {
+  throw new Error('This game version is outdated. Please reload the game link to continue.');
+}
+
+// The admin page's Doom Crossing window: the game's link (for its QR code) and the submitted scores, best first (the same
+// score: whoever submitted first). playing = reservations that started playing and haven't submitted yet.
+function getGameBoard(password) {
+  checkPassword_(password, false);
+  const ss = openSpreadsheet_();
+  if (ss.getSheets().some(s => s.getName().indexOf(CONFIG.GAME_TAB + ' · reset ') === 0)) {   // tabs left by earlier resets: moved into the one past-games tab (once)
+    const lock = LockService.getScriptLock();
+    if (lock.tryLock(5000)) { try { gamePastTidy_(ss); } finally { lock.releaseLock(); } }
+  }
+  const sh = ss.getSheetByName(CONFIG.GAME_TAB), rows = gameRows_(sh);
+  gameHead_(sh);
+  const when = v => v instanceof Date ? v.getTime() : 0;
+  const at = v => v instanceof Date ? Utilities.formatDate(v, CONFIG.TIMEZONE, 'MMM d, h:mm a') : '';
+  const players = gameScores_(rows).map(r => ({
+    ref: String(r[0]), name: String(r[1]), company: String(r[2]), games: Number(r[3]) || 0,
+    score: Number(r[5]) || 0, ended: String(r[9]), at: at(r[7]), t: when(r[7])
+  })).sort((a, b) => b.score - a.score || a.t - b.t);
+  const started = {}, eligible = prizeRefs_(db_());
+  rows.forEach(r => { if (norm_(r[0]) && !gameTestRow_(r) && eligible[norm_(r[0])]) started[norm_(r[0])] = true; });
+  // The 10 highest completed test rounds, best first, never ranked with guests.
+  const tests = rows.filter(r => gameTestRow_(r) && gameDone_(r)).map(r => ({
+    games: Number(r[3]) || 0, score: Number(r[5]) || 0, ended: String(r[9]), at: at(r[7]), t: when(r[7])
+  })).sort((a, b) => b.score - a.score || b.t - a.t).slice(0, 10);
+  return { url: links_().game || '', players: players, playing: Object.keys(started).length - players.length,
+           tests: tests, testCode: String(CONFIG.GAME_TEST_CODE || ''), canReset: true, canManagePrizes: true, excludedRefs: prizeExclusions_(), prizeGuests: prizeGuestList_() };
+}
+
+// The admin page's "Reset scores" (after its "Delete all the scores?" question): empties the Doom Crossing tab, so the
+// scores, the test games and the games in progress are gone and every reservation can play again (the phones forget their
+// old scores too: see gameResetAt). The rows are kept first, in case it was a mistake: added at the bottom of ONE tab,
+// "Doom Crossing · past games" (with when, and which admin), never a new tab each time; if they can't be copied, nothing is
+// deleted. All authenticated admins (including guest-list-only accounts). Returns { games, backup }; games 0 = nothing to clear.
+function resetGameScores(password) {
+  checkPassword_(password, false);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = openSpreadsheet_(), sh = ss.getSheetByName(CONFIG.GAME_TAB), rows = gameRows_(sh);
+    gamePastTidy_(ss);
+    if (rows.length) {
+      const w = Math.max(GAME_HEAD.length, sh.getLastColumn()), all = sh.getRange(2, 1, sh.getLastRow() - 1, w).getValues().filter(r => r.some(v => v !== ''));
+      const past = gamePastTab_(ss, sh.getRange(1, 1, 1, w).getValues()[0]), before = past.getLastRow();
+      gamePastAdd_(past, Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'MMM d, yyyy h:mm a'), loginName_(password), all);
+      SpreadsheetApp.flush();
+      if (past.getLastRow() - before !== all.length) throw new Error('The scores couldn’t be copied to “' + GAME_PAST_TAB_() + '”, so nothing was deleted. Please try again.');
+      sh.getRange(2, 1, sh.getLastRow() - 1, w).clearContent();
+      SpreadsheetApp.flush();
+    }
+    PropertiesService.getScriptProperties().setProperty('gameReset', String(Math.max(Date.now(), gameResetAt_()+1)));   // the phones forget too
+    return { games: rows.length, backup: rows.length ? GAME_PAST_TAB_() : '' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// The one tab every reset's scores go to: "Doom Crossing · past games" (made with its headers the first time: when, by
+// whom, then the Doom Crossing tab's own columns).
+function GAME_PAST_TAB_() { return CONFIG.GAME_TAB + ' · past games'; }
+function gamePastTab_(ss, head) {
+  let sh = ss.getSheetByName(GAME_PAST_TAB_());
+  if (!sh) {
+    sh = ss.insertSheet(GAME_PAST_TAB_());
+    const h = ['Reset At', 'Reset By'].concat(head || GAME_HEAD);
+    sh.getRange(1, 1, 1, h.length).setValues([h]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+// rows added at the bottom of the past-games tab, each with when and by whom first
+function gamePastAdd_(past, when, by, rows) {
+  if (!rows.length) return;
+  const w = Math.max(past.getLastColumn(), 2 + rows.reduce((m, r) => Math.max(m, r.length), 0));
+  const out = rows.map(r => { const o = [when, by].concat(r); while (o.length < w) o.push(''); return o.slice(0, w); });
+  past.getRange(past.getLastRow() + 1, 1, out.length, w).setValues(out);
+}
+// Earlier versions made a new tab for each reset ("Doom Crossing · reset <date> by <admin>"): their rows are moved into the
+// past-games tab (oldest tab first; its date and admin from its name), and each such tab is removed once its rows are
+// there (checked first: if not, it stays). Called under the script lock. Returns how many tabs were moved.
+function gamePastTidy_(ss) {
+  const pre = CONFIG.GAME_TAB + ' · reset ', olds = ss.getSheets().filter(s => s.getName().indexOf(pre) === 0);
+  if (!olds.length) return 0;
+  const past = gamePastTab_(ss, GAME_HEAD);
+  let moved = 0;
+  olds.forEach(old => {
+    const m = old.getName().slice(pre.length).replace(/ \(\d+\)$/, '').match(/^(.*) by (.*)$/);
+    const last = old.getLastRow(), w = Math.max(1, old.getLastColumn());
+    const rows = last < 2 ? [] : old.getRange(2, 1, last - 1, w).getValues().filter(r => r.some(v => v !== ''));
+    const before = past.getLastRow();
+    gamePastAdd_(past, m ? m[1] : old.getName().slice(pre.length), m ? m[2] : '', rows);
+    SpreadsheetApp.flush();
+    if (past.getLastRow() - before !== rows.length) return;   // (not all there: the old tab stays)
+    ss.deleteSheet(old); moved++;
+  });
+  return moved;
+}
+
+/* ---------- admin page: add, edit and delete guests (admin password) ---------- */
+
+// Guests are found by their reservation number (not their row), so the right guest is changed even if rows moved
+// meanwhile. Only these details are written; Timestamp, Reference and the registration script's own columns are not.
+const GUEST_FIELDS = ['name', 'email', 'phone', 'company', 'designation', 'department'];
+
+// A guest added by an admin (e.g. a walk-in): gets a new reservation number and is approved straight away. With an
+// email address they are sent their ticket; the admin page also shows their e-ticket link to send them.
+function addGuest(password, form, later) {
+  checkPassword_(password, false);
+  needScannerLink_();
+  const d = guestForm_(form);
+  const lock = LockService.getScriptLock();
+  let added;
+  lock.waitLock(20000);
+  try {
+    const db = db_();
+    sameEmail_(db, d.email, 0);
+    const taken = {};
+    db.data.forEach(r => { taken[norm_(r[db.col.ref - 1])] = true; });
+    let ref;
+    do { ref = newRef_(); } while (taken[ref]);
+    const row = db.head.map(() => '');
+    row[db.col.ref - 1] = ref;
+    if (db.col.timestamp) row[db.col.timestamp - 1] = new Date();
+    if (db.col.status) row[db.col.status - 1] = 'Approved';
+    GUEST_FIELDS.forEach(k => { if (db.col[k]) row[db.col[k] - 1] = cell_(k, d[k]); });
+    db.sh.appendRow(row);
+    SpreadsheetApp.flush();
+    added = { ref: ref, name: d.name, slot: db.rows + 1, link: ticketLink_(ref) };
+  } finally {
+    lock.releaseLock();
+  }
+  // the email goes out after the lock, so the door phones aren't kept waiting
+  // later: the admin page draws the ticket picture and emails it itself (resendTicket), once the number is known
+  if (!d.email || later) return Object.assign(added, { email: d.email, company: d.company });
+  return Object.assign(added, sendTicket_(Object.assign({}, d, { ref: added.ref, slot: added.slot })));
+}
+
+/* ---------- admin page: approving registrations (admin password) ---------- */
+
+// Approves a registration and emails the guest their ticket with the QR code. How the email went is written in the
+// "Ticket Emailed" column (the time, or why it was not sent), and it can be sent again with resendTicket.
+// Approve and Decline are final: only a pending registration can be approved (only a check-in can be undone).
+function approveGuest(password, ref, picture) {
+  checkPassword_(password, false);
+  needScannerLink_();
+  const g = withGuest_(ref, (db, t) => {
+    if (declined_(t.g)) throw new Error(t.g.name + ' was declined. Approve and Decline are final, so they can’t be approved now.');
+    if (CONFIG.REQUIRE_APPROVAL && approved_(t.g)) throw new Error(t.g.name + ' is already approved. Use “Resend ticket email” to send their ticket again.');
+    if (db.col.status) db.sh.getRange(t.row, db.col.status).setValue('Approved');
+    return Object.assign({ slot: t.row - 1 }, t.g);
+  });
+  return Object.assign({ ref: g.ref, name: g.name, link: ticketLink_(g.ref) }, sendTicket_(g, picture));
+}
+
+// Emails an approved guest their ticket again (the first email failed, or they lost it).
+function resendTicket(password, ref, picture) {
+  checkPassword_(password, false);
+  needScannerLink_();
+  const g = withGuest_(ref, (db, t) => {
+    if (declined_(t.g)) throw new Error(t.g.name + ' was declined, so there is no ticket to send.');
+    if (!approved_(t.g)) throw new Error('Approve this guest first.');
+    return Object.assign({ slot: t.row - 1 }, t.g);
+  });
+  return Object.assign({ ref: g.ref, name: g.name, link: ticketLink_(g.ref) }, sendTicket_(g, picture));
+}
+
+// Sends the "registration approved" email with the ticket and notes the result in the sheet. Never throws: a failed
+// email is reported back to the admin page instead (the approval itself stands).
+function sendTicket_(g, picture) {
+  let res;
+  try {
+    if (!g.email) throw new Error('there is no email address');
+    emailTicket_(g, picture);
+    res = { emailed: true, to: g.email };
+  } catch (e) {
+    res = { emailed: false, to: g.email, why: String(e.message || e).replace(/^Exception:\s*/, '') };
+  }
+  try {
+    withGuest_(g.ref, (db, t) => {
+      if (db.col.emailed) db.sh.getRange(t.row, db.col.emailed).setValue(res.emailed ? new Date() : 'Not sent: ' + res.why);
+    });
+  } catch (e) {}   // deleted meanwhile: nothing to note
+  return res;
+}
+
+// The approval email (laid out in the Email file). With "picture" (the e-ticket picture the admin page drew, a JPEG data
+// URL: the same ticket as on the guest's phone) the email is that picture, so it looks the same in every email app
+// (Gmail on iPhone changes the colours of everything else in dark mode). Without it: a short notice that the
+// registration is approved, the QR code to show at the entrance, the guest's details and a link to their e-ticket.
+function emailTicket_(g, picture) {
+  if (MailApp.getRemainingDailyQuota() < 1) throw new Error('the daily email limit is used up; it resets tomorrow');
+  const film = CONFIG.EVENT.film || 'Block Screening', link = ticketLink_(g.ref);
+  const q = qrcode(0, 'M');   // from the QRCode file
+  q.addData(link);
+  q.make();
+  const tpl = HtmlService.createTemplateFromFile('Email');
+  tpl.g = g;
+  tpl.film = film;
+  tpl.link = link;
+  tpl.when = [CONFIG.EVENT.date, CONFIG.EVENT.time].filter(String).join(' · ');
+  tpl.venue = CONFIG.EVENT.venue || '';
+  const pic = /^data:image\/jpeg;base64,([A-Za-z0-9+\/=]+)$/.exec(String(picture || ''));
+  tpl.picture = !!(pic && pic[1].length < 4000000);   // a ticket picture is about 0.3 MB
+  if (tpl.picture) {
+    const company = String(g.company || '').replace(/\.$/, '');
+    sendTicketEmail_({
+      to: g.email,
+      name: CONFIG.EMAIL_FROM_NAME,
+      subject: 'Your e-ticket · ' + film + ' (' + g.ref + ')',
+      htmlBody: tpl.evaluate().getContent(),
+      body: 'Hi ' + g.name + ',\n\nYour attendance for ' + film + ' is confirmed.\n\n' +
+            'Reservation No.: ' + g.ref + '\nName: ' + g.name + '\n' + (company ? 'Company: ' + company + '\n' : '') +
+            (CONFIG.EVENT.date ? 'Date: ' + CONFIG.EVENT.date + '\n' : '') +
+            (CONFIG.EVENT.time ? 'Time: ' + CONFIG.EVENT.time + '\n' : '') +
+            (CONFIG.EVENT.venue ? 'Location: ' + CONFIG.EVENT.venue + '\n' : '') + '\n' +
+            'Show the QR code in this email at the entrance. Each ticket can be used once.\n\nThe Block Screening Team',
+      inlineImages: { ticket: Utilities.newBlob(Utilities.base64Decode(pic[1]), 'image/jpeg', 'e-ticket-' + g.ref + '.jpg') }
+    });
+    return;
+  }
+  sendTicketEmail_({
+    to: g.email,
+    name: CONFIG.EMAIL_FROM_NAME,
+    subject: 'Registration approved · ' + film + ' (' + g.ref + ')',
+    htmlBody: tpl.evaluate().getContent(),
+    body: 'Hi ' + g.name + ',\n\nYour registration for the ' + film + ' block screening has been approved.\n\n' +
+          'Reservation No.: ' + g.ref + '\n' + (tpl.when ? 'When: ' + tpl.when + '\n' : '') + (tpl.venue ? 'Where: ' + tpl.venue + '\n' : '') +
+          '\nYour e-ticket: ' + link + '\n\nShow the QR code at the entrance. Each ticket can be used once.\n\nThe Block Screening Team',
+    inlineImages: { qr: dataUrlBlob_(q.createDataURL(8, 4), 'qr'), logo: dataUrlBlob_(logoSrc(), 'logo') }
+  });
+}
+
+// Sends an e-ticket from CONFIG.EMAIL_FROM. Google allows that only for an address that is added and verified in the Gmail
+// of the account this web app runs as (Gmail > Settings > Accounts and Import > "Send mail as"). '' = from that account itself.
+function sendTicketEmail_(m) {
+  const from = senderAlias_();
+  if (!from) { MailApp.sendEmail(m); return; }
+  GmailApp.sendEmail(m.to, m.subject, m.body, { from: from, name: m.name, htmlBody: m.htmlBody, inlineImages: m.inlineImages });
+}
+
+// The address in CONFIG.EMAIL_FROM when it differs from the account itself ('' = the account's own address).
+// Throws when Gmail does not have it yet, so a ticket never goes out from the wrong address.
+function senderAlias_() {
+  const from = String(CONFIG.EMAIL_FROM || '').trim().toLowerCase();
+  if (!from || from === String(Session.getEffectiveUser().getEmail()).trim().toLowerCase()) return '';
+  if (GmailApp.getAliases().map(a => String(a).trim().toLowerCase()).indexOf(from) === -1) {
+    throw new Error(from + ' is not added yet in Gmail (Settings > Accounts and Import > Send mail as)');
+  }
+  return from;
+}
+
+function dataUrlBlob_(url, name) {
+  const m = String(url).replace(/\s+/g, '').match(/^data:([\w\/+.-]+);base64,(.+)$/);
+  if (!m) throw new Error('the ' + name + ' picture is missing');
+  return Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], name + '.' + m[1].split('/')[1]);
+}
+
+
+// Approved, or approval is switched off (CONFIG.REQUIRE_APPROVAL).
+function approved_(g) {
+  return !CONFIG.REQUIRE_APPROVAL || /^approved$/i.test(String(g.status == null ? '' : g.status).trim());
+}
+
+// Declined by an admin: the ticket can't be checked in (Approve still works later, if the admin changes their mind).
+function declined_(g) {
+  return !!CONFIG.REQUIRE_APPROVAL && /^declined$/i.test(String(g.status == null ? '' : g.status).trim());
+}
+
+/* ---------- admin page: declining registrations (admin password) ---------- */
+
+// Declines a registration and emails the guest a short notice (laid out in the Decline file). How the notice went is
+// noted in the "Ticket Emailed" column. Never throws because of the email: the decline itself stands.
+// Approve and Decline are final: only a pending registration can be declined.
+function declineGuest(password, ref) {
+  checkPassword_(password, false);
+  const g = withGuest_(ref, (db, t) => {
+    if (!db.col.status) throw new Error('Approval is switched off (CONFIG.REQUIRE_APPROVAL), so there is nothing to decline.');
+    if (declined_(t.g)) throw new Error(t.g.name + ' is already declined.');
+    if (approved_(t.g)) throw new Error(t.g.name + ' is already approved. Approve and Decline are final, so they can’t be declined now.');
+    db.sh.getRange(t.row, db.col.status).setValue('Declined');
+    return t.g;
+  });
+  let res;
+  try {
+    if (!g.email) throw new Error('there is no email address');
+    emailDecline_(g);
+    res = { emailed: true, to: g.email };
+  } catch (e) {
+    res = { emailed: false, to: g.email, why: String(e.message || e).replace(/^Exception:\s*/, '') };
+  }
+  try {
+    withGuest_(g.ref, (db, t) => {
+      if (!db.col.emailed) return;
+      db.sh.getRange(t.row, db.col.emailed).setValue(res.emailed
+        ? 'Decline notice sent ' + Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd HH:mm')
+        : 'Decline notice not sent: ' + res.why);
+    });
+  } catch (e) {}   // deleted meanwhile: nothing to note
+  return Object.assign({ ref: g.ref, name: g.name }, res);
+}
+
+// The decline notice: polite and short, no ticket or QR code.
+function emailDecline_(g) {
+  if (MailApp.getRemainingDailyQuota() < 1) throw new Error('the daily email limit is used up; it resets tomorrow');
+  const film = CONFIG.EVENT.film || 'Block Screening';
+  const tpl = HtmlService.createTemplateFromFile('Decline');
+  tpl.g = g;
+  tpl.film = film;
+  MailApp.sendEmail({
+    to: g.email,
+    name: CONFIG.EMAIL_FROM_NAME,
+    subject: 'Registration update · ' + film + ' (' + g.ref + ')',
+    htmlBody: tpl.evaluate().getContent(),
+    body: 'Hi ' + g.name + ',\n\n' +
+          'Thank you for registering for the ' + film + ' block screening.\n\n' +
+          'We are sorry to let you know that your registration (Reservation No. ' + g.ref + ') was not approved, ' +
+          'so it cannot be used for entry to the screening.\n\n' +
+          'If you think this is a mistake or have any questions, please reply to this email.\n\n' +
+          'Thank you for your understanding.\n\nThe Block Screening Team',
+    inlineImages: { logo: dataUrlBlob_(logoSrc(), 'logo') }
+  });
+}
+
+// Saves changed details. The reservation number never changes: it is in the guest's QR code.
+function updateGuest(password, ref, form) {
+  checkPassword_(password, false);
+  const d = guestForm_(form);
+  return withGuest_(ref, (db, t) => {
+    sameEmail_(db, d.email, t.row);
+    GUEST_FIELDS.forEach(k => {
+      if (db.col[k] && String(t.g[k]).trim() !== d[k]) db.sh.getRange(t.row, db.col[k]).setValue(cell_(k, d[k]));
+    });
+    return { ref: t.g.ref, name: d.name };
+  });
+}
+
+// Checks a guest in from the list, or undoes a check-in (e.g. a ticket scanned by mistake).
+function setCheckedIn(password, ref, on) {
+  checkPassword_(password, false);
+  return withGuest_(ref, (db, t) => {
+    // the same rule as at the door: declined or not-yet-approved guests can't be checked in (undo always works)
+    if (on && declined_(t.g)) throw new Error(t.g.name + ' was declined, so they can’t be checked in. Approve them first if they may come in.');
+    if (on && !approved_(t.g)) throw new Error(t.g.name + ' is not approved yet. Approve them first, then check them in.');
+    db.sh.getRange(t.row, db.col.checkedIn).setValue(on ? new Date() : '');
+    logScan_(db, scanEvent_(db, t, ref, !!on), loginName_(password), on ? 'Checked in (admin page)' : 'Check-in undone (admin page)');
+    return { ref: t.g.ref, name: t.g.name };
+  });
+}
+
+// Removes the guest's row from the spreadsheet: their ticket stops working and the guests after them move up a slot.
+function deleteGuest(password, ref) {
+  checkPassword_(password, false);
+  return withGuest_(ref, (db, t) => {
+    db.sh.deleteRow(t.row);
+    return { ref: t.g.ref, name: t.g.name };
+  });
+}
+
+// Runs a change on one guest, found by reservation number, with the sheet locked.
+function withGuest_(ref, change) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const db = db_(), t = findTicket_(db, ref);
+    if (!t) throw new Error('This guest is no longer in the list. Press Refresh.');
+    const out = change(db, t);
+    SpreadsheetApp.flush();
+    return out;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// The add/edit form, checked with the registration form's rules, except that only the name is required.
+function guestForm_(form) {
+  const f = form || {}, d = {};
+  GUEST_FIELDS.forEach(k => { d[k] = String(f[k] == null ? '' : f[k]).replace(/\s+/g, ' ').trim().slice(0, 120); });
+  d.email = d.email.toLowerCase();
+  if (!d.name) throw new Error('Please enter the guest’s full name.');
+  if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) throw new Error('Please enter a valid email address.');
+  if (d.phone && !/^[0-9+()\-\s]{7,20}$/.test(d.phone)) throw new Error('Please enter a valid contact number.');
+  return d;
+}
+
+// Stops a second reservation with the same email (as the registration form does). ownRow = the guest being edited.
+function sameEmail_(db, email, ownRow) {
+  if (!email || !db.col.email) return;
+  const i = db.data.findIndex((r, j) => j + 2 !== ownRow && String(r[db.col.email - 1]).trim().toLowerCase() === email);
+  if (i !== -1) { const g = guest_(db.data[i], db.col); throw new Error('This email is already registered: ' + g.ref + ' (' + g.name + ').'); }
+}
+
+// What to write so Sheets keeps it as typed: contact numbers stay text (keeps a leading 0 or +), nothing becomes a formula.
+function cell_(k, v) {
+  return v && (k === 'phone' || /^[=+\-@]/.test(v)) ? "'" + v : v;
+}
+
+// A new reservation number in the registration script's format, e.g. SHOW-7K3Q9X (no 0/O or 1/I).
+function newRef_() {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', hex = Utilities.getUuid().replace(/-/g, '');
+  let ref = 'SHOW-';
+  for (let i = 0; i < 6; i++) ref += A[parseInt(hex.substr(i * 2, 2), 16) % A.length];
+  return ref;
+}
+
+
+// The link in a guest's QR code: opened on their own phone it shows their e-ticket.
+function ticketLink_(ref) {
+  needScannerLink_();
+  return links_().scanner + '&ref=' + encodeURIComponent(ref);
+}
+
+/* ---------- a guest opening their own QR code (no sign-in) ---------- */
+
+// A phone that opens a ticket's QR code with no staff or admin sign-in is the guest's own: the scanner page shows
+// "Please show this to the staff" and their e-ticket. Only what is printed on the ticket is sent (reservation number,
+// name, company), never email, phone or check-in details.
+function getTicket(ref) {
+  if (!cleanRef_(ref)) return { found: false };
+  const t = findTicket_(db_(), ref);
+  if (!t) return { found: false };
+  if (declined_(t.g)) return { found: true, declined: true, ref: t.g.ref, name: t.g.name };   // no QR code
+  if (!approved_(t.g)) return { found: true, pending: true, ref: t.g.ref, name: t.g.name };   // no QR code until approved
+  return {
+    found: true, ref: t.g.ref, name: t.g.name, company: t.g.company,
+    qr: ticketLink_(t.g.ref)   // the same QR code as in the email
+  };
+}
+
+// The e-ticket's pictures: the TicketArt and FilmLogo files (image data URLs, the same files as the registration script).
+function getTicketArt() { return pictureSrc_('TicketArt'); }
+// The e-ticket backgrounds (TicketBackgrounds file: one picture per line, each with an optional "focus=0.7" in front of it:
+// which part of the picture the ticket shows, 0 = its top, 1 = its bottom). The page asks how many, then for the one it picked.
+function ticketBackgrounds_() {
+  const out = []; let focus = 0;
+  try {
+    HtmlService.createHtmlOutputFromFile('TicketBackgrounds').getContent().split(/\s+/).forEach(s => {
+      const f = /^focus=([0-9.]+)$/.exec(s);
+      if (f) { focus = Math.max(0, Math.min(1, Number(f[1]) || 0)); return; }
+      if (/^data:image\/[\w.+-]+;base64,[A-Za-z0-9+\/=]{200,}$/.test(s)) { out.push({ src: s, focus: focus }); focus = 0; }
+    });
+  } catch (e) {}
+  return out;
+}
+function getTicketBackgroundCount() { return ticketBackgrounds_().length; }
+function getTicketBackground(i) { const all = ticketBackgrounds_(); return all.length ? all[Math.abs(Math.floor(Number(i) || 0)) % all.length] : null; }
+function getFilmLogo() { return pictureSrc_('FilmLogo'); }
+// The partner logos (the Sponsors file, the same as in the registration script) for the row at the foot of the e-ticket.
+function getSponsors() {
+  try {
+    const list = JSON.parse(HtmlService.createHtmlOutputFromFile('Sponsors').getContent());
+    return (Array.isArray(list) ? list : []).filter(s => s && /^data:image\//.test(String(s.src || '')));
+  } catch (e) {
+    return [];   // no Sponsors file: the ticket has no partner row
+  }
+}
+
+// Doom Crossing's background music (the Music file: { src: an MP3 data URL, len: the loop's seconds, lead: where its
+// sound starts }), asked for by the game once its page is open, so the page itself stays quick to load.
+function getMusic() {
+  try { return HtmlService.createHtmlOutputFromFile('Music').getContent(); } catch (e) { return ''; }
+}
+
+function pictureSrc_(file) {
+  try {
+    const src = HtmlService.createHtmlOutputFromFile(file).getContent().replace(/\s+/g, '');
+    return /^data:image\//.test(src) ? src : '';
+  } catch (e) {
+    return '';
+  }
+}
+
+// Puts another file into a page: the e-ticket drawing (the Ticket file, the same as in the registration script).
+function include_(file) {
+  return HtmlService.createHtmlOutputFromFile(file).getContent();
+}
+
+/* ---------- helpers ---------- */
+
+// The spreadsheet in CONFIG.SPREADSHEET_LINK.
+function openSpreadsheet_() {
+  const id = linkId_(CONFIG.SPREADSHEET_LINK);
+  if (!id) throw new Error('No spreadsheet yet: paste your Google Sheet link into SPREADSHEET_LINK at the top of Code.gs.');
+  return SpreadsheetApp.openById(id);
+}
+
+// The ID inside a Google Sheet or Drive folder link (the ID alone works too); '' = not one.
+function linkId_(link) {
+  link = String(link || '').trim();
+  const m = link.match(/\/(?:d|folders)\/([\w-]{20,})/) || link.match(/[?&]id=([\w-]{20,})/) || link.match(/^([\w-]{20,})$/);
+  return m ? m[1] : '';
+}
+
+// The guest tab of the shared spreadsheet and where each column is. Never changes the layout, except that the very
+// first time, if there is no "Checked In" (or, with approval on, "Status") column, it is added after the last column
+// that has anything in it.
+// The whole tab is read in one go (each trip to the spreadsheet costs time; 200 rows is small).
+function db_() {
+  const ss = openSpreadsheet_();
+  const sh = ss.getSheetByName(CONFIG.SHEET_NAME) || getSheet_();   // (made the first time)
+  const values = sh.getDataRange().getValues();
+  let width = Math.max(1, values[0].length);
+  const head = values[0].map(h => String(h).trim());
+  const col = {};
+  Object.keys(COLUMNS).forEach(k => {
+    const names = COLUMNS[k].map(n => n.toLowerCase());
+    col[k] = head.findIndex(h => names.indexOf(h.toLowerCase()) !== -1) + 1;   // 0 = not found
+  });
+  if (!col.ref) throw new Error('The spreadsheet has no "Reference" column in row 1, so tickets can’t be looked up.');
+  const addColumn = (k, name) => {
+    col[k] = ++width;
+    sh.getRange(1, col[k]).setValue(name).setFontWeight('bold');
+    head.push(name);
+  };
+  if (!col.checkedIn) addColumn('checkedIn', 'Checked In');
+  if (!col.status && CONFIG.REQUIRE_APPROVAL) addColumn('status', 'Status');
+  const data = values.slice(1);   // guest rows (row 2 onwards)
+  return { sh: sh, col: col, head: head, width: width, rows: data.length, data: data };
+}
+
+// One guest's details from a sheet row.
+function guest_(r, col) {
+  const v = k => col[k] && r[col[k] - 1] != null ? r[col[k] - 1] : '';
+  return {
+    ref: String(v('ref')).trim(), name: String(v('name')), email: String(v('email')), phone: String(v('phone')),
+    company: String(v('company')), designation: String(v('designation')), department: String(v('department')),
+    checkedIn: v('checkedIn'), status: String(v('status')).trim(), ticketNo: String(v('ticketNo')).trim(),
+    companyId: String(v('companyId')).trim()
+  };
+}
+
+// Reservation numbers are compared ignoring capitals and spaces.
+function norm_(s) {
+  return String(s == null ? '' : s).toUpperCase().replace(/\s+/g, '');
+}
+
+function cleanRef_(ref) {
+  return String(ref || '').trim().toUpperCase().replace(/[^A-Z0-9._\/-]/g, '').slice(0, 60);
+}
+
+function findTicket_(db, ref) {
+  const want = norm_(cleanRef_(ref));
+  if (!want) return null;
+  const i = db.data.findIndex(r => norm_(r[db.col.ref - 1]) === want);
+  return i === -1 ? null : { row: i + 2, g: guest_(db.data[i], db.col) };
+}
+
+function ticketInfo_(t) {
+  if (!t) return { found: false };
+  const g = t.g;
+  return {
+    found: true, ref: g.ref, company: g.company, name: g.name, designation: g.designation, department: g.department,
+    slot: t.row - 1, maxSeats: CONFIG.MAX_SEATS,   // slot = order of registration
+    checkedIn: g.checkedIn instanceof Date ? Utilities.formatDate(g.checkedIn, CONFIG.TIMEZONE, 'MMM d, yyyy h:mm a') : String(g.checkedIn || ''),
+    approved: approved_(g), declined: declined_(g),
+    companyId: g.companyId   // the link to the photo of their company ID (from the registration form)
+  };
+}
+
+// What the laptop screen shows for one scan: 'ok' (just checked in), 'already' (ticket used before), 'pending' (not
+// approved yet) or 'notfound'.
+function scanEvent_(db, t, ref, justCheckedIn) {
+  const ev = { arrived: arrived_(db), total: CONFIG.MAX_SEATS || expected_(db), maxSeats: CONFIG.MAX_SEATS };
+  if (!t) return Object.assign(ev, { status: 'notfound', ref: cleanRef_(ref) });
+  const g = t.g;
+  return Object.assign(ev, {
+    status: justCheckedIn ? 'ok' : declined_(g) ? 'declined' : !approved_(g) ? 'pending' : 'already',
+    ref: g.ref, name: g.name, company: g.company, slot: t.row - 1, ticketNo: g.ticketNo,
+    companyId: g.companyId,   // the photo of their company ID, shown on the laptop with the scan
+    time: g.checkedIn instanceof Date ? Utilities.formatDate(g.checkedIn, CONFIG.TIMEZONE, 'h:mm a') : String(g.checkedIn)
+  });
+}
+
+// How many guests are checked in.
+function arrived_(db) {
+  return db.data.filter(r => r[db.col.checkedIn - 1] != null && r[db.col.checkedIn - 1] !== '').length;
+}
+
+// How many guests are expected (the "/ 140" in "52 / 140 checked in"): the approved ones, as only they can be checked
+// in (pending and declined ones don't count); with approval switched off, everyone.
+function expected_(db) {
+  return db.data.filter(r => approved_(guest_(r, db.col))).length;
+}
+
+// Last few scans, kept in script properties so every phone and the laptop see the same list.
+function recentScans_() {
+  return JSON.parse(PropertiesService.getScriptProperties().getProperty('scans') || '[]');
+}
+
+// Adds a scan with an id higher than the last one (the laptop asks for "newer than").
+function postScan_(scan) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    addScan_(scan);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Lists one scan in the "Scanned QR" tab: a new row with the time, the result, the guest and who scanned it. The tab
+// is made (with its headers) if it isn't there. A problem here never stops the check-in itself.
+const SCAN_RESULTS = { ok: 'Checked in', already: 'Already checked in', pending: 'Not approved', declined: 'Declined', notfound: 'Not found' };
+function logScan_(db, scan, by, result) {
+  if (!CONFIG.SCAN_LOG || !scan) return;
+  try {
+    const ss = db.sh.getParent();
+    let sh = ss.getSheetByName(CONFIG.SCAN_LOG);
+    if (!sh) {
+      sh = ss.insertSheet(CONFIG.SCAN_LOG);
+      sh.appendRow(Object.keys(LOG_COLUMNS).map(k => LOG_COLUMNS[k][0]));
+      sh.getRange(1, 1, 1, Object.keys(LOG_COLUMNS).length).setFontWeight('bold');
+    }
+    // the tab's headers are remembered for 10 minutes, so a check-in isn't slowed down by reading them every time
+    const cache = CacheService.getScriptCache();
+    let head = JSON.parse(cache.get('scanlog-head') || 'null');
+    if (!head) {
+      head = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0].map(h => String(h).trim().toLowerCase());
+      cache.put('scanlog-head', JSON.stringify(head), 600);
+    }
+    const row = head.map(() => '');
+    const put = (k, v) => {
+      const i = head.findIndex(h => LOG_COLUMNS[k].some(n => n.toLowerCase() === h));
+      if (i !== -1) row[i] = typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v;   // never a formula
+    };
+    put('at', new Date());
+    put('result', result || SCAN_RESULTS[scan.status] || scan.status);
+    put('ticketNo', scan.ticketNo || '');
+    put('ref', scan.ref || '');
+    put('name', scan.name || '');
+    put('company', scan.company || '');
+    put('by', by || '');
+    sh.appendRow(row);
+  } catch (e) {
+    console.log('Could not list the scan in "' + CONFIG.SCAN_LOG + '": ' + e.message);
+  }
+}
+
+// The name part of a "name:password" login (who scanned).
+function loginName_(login) {
+  return String(login || '').split(':')[0].trim().toLowerCase();
+}
+
+// The same, for callers that already hold the lock. The list is one script property, which holds at most 9 KB: the
+// newest 30 scans are kept, fewer when they are long (names, ID photo links), and a problem keeping it never stops a
+// check-in (the check-in itself is already saved in the sheet).
+function addScan_(scan) {
+  try {
+    const list = recentScans_();
+    scan.id = Math.max(Date.now(), list.length ? list[list.length - 1].id + 1 : 0);
+    list.push(scan);
+    let keep = list.slice(-30), json = JSON.stringify(keep);
+    const bytes = t => t.replace(/[^\x00-\x7f]/g, 'xxx').length;   // (letters like ñ take more than one byte)
+    while (keep.length > 1 && bytes(json) > 8000) { keep = keep.slice(1); json = JSON.stringify(keep); }
+    PropertiesService.getScriptProperties().setProperty('scans', json);   // both laptops share it
+  } catch (e) {
+    console.log('Could not keep the scan for the laptops: ' + e.message);
+  }
+}
+
+// The pages send the login as "name:password|session" (the session part is given at sign-in). Passwords can't contain "|".
+function parseLogin_(login) {
+  let s = String(login || ''), token = '';
+  const bar = s.lastIndexOf('|');
+  if (bar !== -1) { token = s.slice(bar + 1); s = s.slice(0, bar); }
+  const i = s.indexOf(':');
+  return i < 1 ? { name: '', pw: '', token: token } : { name: s.slice(0, i).trim().toLowerCase(), pw: s.slice(i + 1), token: token };
+}
+
+// Admins may use everything; staff only the scanner functions. An easy password (CONFIG.ALLOW_EASY_PASSWORDS) gives 'easy',
+// which may do nothing. With four separate deployments (LINK_PAGE) a login also only counts on its own link.
+function roleOf_(login) {
+  const p = parseLogin_(login);
+  if (!p.name) return '';
+  const has = (list, n) => Object.prototype.hasOwnProperty.call(list, n) && pwNorm_(list[n]) !== '' && pwNorm_(list[n]) === pwNorm_(p.pw);
+  const role = has(CONFIG.ADMINS, p.name) ? 'admin' : has(CONFIG.STAFF, p.name) ? 'staff' : '';
+  if (!role || (LINK_PAGE !== 'all' && LINK_PAGE !== { admin: 'admin', staff: 'scanner' }[role])) return '';
+  return !CONFIG.ALLOW_EASY_PASSWORDS && easyPassword_(p) ? 'easy' : role;
+}
+
+function easyPassword_(p) {
+  return pwNorm_(p.pw).length < 8 || pwNorm_(p.pw) === p.name;
+}
+
+// Spaces, capital letters and long dashes (a phone's keyboard, a copied space) never make a right password wrong.
+function pwNorm_(s) {
+  return String(s == null ? '' : s).replace(/\s+/g, '').replace(/[\u2010-\u2015\u2212]/g, '-').toLowerCase();
+}
+
+// Staff sign in on the scanner page and admins on the admin page ('' = not said).
+function otherPage_(role, page) {
+  return (page === 'admin' && role !== 'admin') || (page === 'scanner' && role !== 'staff');
+}
+
+function checkPassword_(login, staffToo) {
+  const role = roleOf_(login);
+  if (role === 'admin' || (staffToo && role === 'staff')) return checkSession_(login);
+  Utilities.sleep(800);
+  throw new Error('Incorrect username or password.');
+}
+
+/* ---------- one device per login (CONFIG.ONE_DEVICE_PER_LOGIN) ---------- */
+
+const SIGNED_ELSEWHERE = 'Signed out: this account was signed in on another device.';
+
+// Each name's newest session, kept in script properties (and a quick copy in the cache, read at every request).
+function startSession_(name) {
+  const token = Utilities.getUuid().replace(/-/g, '').slice(0, 16), key = 'session_' + name;
+  PropertiesService.getScriptProperties().setProperty(key, token);
+  CacheService.getScriptCache().put(key, token, 21600);
+  return token;
+}
+
+function checkSession_(login) {
+  if (!CONFIG.ONE_DEVICE_PER_LOGIN) return;
+  const p = parseLogin_(login), key = 'session_' + p.name, cache = CacheService.getScriptCache();
+  let now = cache.get(key);
+  if (now == null) {
+    now = PropertiesService.getScriptProperties().getProperty(key) || '';
+    if (now) cache.put(key, now, 21600);
+  }
+  if (!p.token) throw new Error('Please sign in again.');   // a login saved before sessions existed
+  if (p.token !== now) throw new Error(SIGNED_ELSEWHERE);
+}
+
+// Company logo, stored as an image data URL in the Logo.html file.
+function logoSrc() {
+  return HtmlService.createHtmlOutputFromFile('Logo').getContent().trim();
+}

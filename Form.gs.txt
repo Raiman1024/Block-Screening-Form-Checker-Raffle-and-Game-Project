@@ -1,0 +1,235 @@
+/**
+ * The registration form: saving a registration, its company ID, and what the form page asks for.
+ */
+
+const HEADERS = ['Timestamp', 'Reference', 'Company', 'Full Name', 'Email',
+                 'Contact Number', 'Designation', 'Department', 'Checked In', 'Ticket Emailed'];
+const COL = { ref: 2, email: 5, checkedIn: 9, emailed: 10 };   // column numbers in the sheet
+
+// The "Scanned QR" tab (CONFIG.SCAN_LOG), made with these headings.
+const SCAN_HEADERS = ['Scanned At', 'Result', 'Reservation No.', 'Full Name', 'Company', 'Checked By'];
+
+/* ---------- the form page ---------- */
+
+function getStatus() {
+  const count = countRows_(getSheet_());
+  return {
+    count: count,
+    seatsLeft: CONFIG.MAX_SEATS > 0 ? Math.max(0, CONFIG.MAX_SEATS - count) : null
+  };
+}
+
+function getReservationServerTime() {
+  return Date.now();
+}
+
+function checkReservationWindow_() {
+  const now = Date.now();
+  if (now >= CONFIG.RESERVATION_CLOSES_AT) {
+    throw new Error('Reservations closed on ' + Utilities.formatDate(new Date(CONFIG.RESERVATION_CLOSES_AT - 1), CONFIG.TIMEZONE, 'MMMM d, yyyy') + '.');
+  }
+}
+
+function submitReservation(form) {
+  checkReservationWindow_();
+  const clean = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, 200);
+  // the company the guest typed (a page from an older version may still send "OTHERS" with the typed name beside it)
+  const d = {
+    company: /^others$/i.test(clean(form.company)) ? clean(form.otherCompany) : clean(form.company),
+    name: clean(form.name),
+    email: clean(form.email).toLowerCase(),
+    phone: clean(form.phone),
+    designation: clean(form.designation),
+    department: clean(form.department)
+  };
+
+  if (d.company.length < 2) throw new Error('Please type your company.');
+  if (!d.name || !d.designation || !d.department) throw new Error('Please fill in all required fields.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) throw new Error('Please enter a valid email address.');
+  if (!/^[0-9+()\-\s]{7,20}$/.test(d.phone)) throw new Error('Please enter a valid contact number.');
+  const id = companyIdBlob_(form.companyId);   // the guest's company ID (a photo or PDF), required
+
+  // The ID goes into the Drive folder first (that can take a moment), so the spreadsheet isn't kept waiting meanwhile.
+  // If the reservation is then refused (e.g. the email already has one), the file is put in the bin again.
+  const idFile = idFolder_().createFile(id.blob);
+  let sh, row, ref, count;
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(20000);
+    sh = getSheet_();
+    count = countRows_(sh);
+
+    if (CONFIG.MAX_SEATS > 0 && count >= CONFIG.MAX_SEATS) {
+      throw new Error('Sorry, all slots have been reserved.');
+    }
+    const rows = count ? sh.getRange(2, 1, count, HEADERS.length).getValues() : [];
+    // One reservation per email address. A declined one doesn't count: that guest may fill up the form again.
+    const status = count ? sh.getRange(2, statusCol_(sh), count, 1).getValues() : [];
+    if (CONFIG.BLOCK_DUPLICATE_EMAILS &&
+        rows.some((r, i) => String(r[COL.email - 1]).trim().toLowerCase() === d.email &&
+                            !/^declined$/i.test(String(status[i][0]).trim()))) {
+      throw new Error('This email already has a reservation. Please check your email, or contact our staff to assist you.');
+    }
+
+    const taken = rows.map(r => norm_(r[COL.ref - 1]));
+    do { ref = newRef_(); } while (taken.indexOf(norm_(ref)) !== -1);
+    checkReservationWindow_();
+    sh.appendRow([
+      new Date(), ref, text_(d.company),
+      text_(d.name), text_(d.email), "'" + d.phone,   // keep leading 0 / + on numbers
+      text_(d.designation), text_(d.department), '', ''
+    ]);
+    row = sh.getLastRow();
+    // Every new reservation waits for the admin: the e-ticket is emailed only when it is approved (admin page).
+    sh.getRange(row, statusCol_(sh)).setValue('Pending');
+    sh.getRange(row, headerCol_(sh, 'Company ID')).setValue(idFile.getUrl());   // the admin opens the ID from here
+    SpreadsheetApp.flush();   // saved before the next one may write
+  } catch (e) {
+    try { idFile.setTrashed(true); } catch (x) {}
+    throw e;
+  } finally {
+    lock.releaseLock();
+  }
+  try { idFile.setName(ref + ' - ' + d.name + id.ext); } catch (e) {}   // e.g. "SHOW-AB12CD - Juan Dela Cruz.jpg"
+  return { ref: ref, name: d.name, company: d.company, email: d.email, pending: true,
+           seatsLeft: CONFIG.MAX_SEATS > 0 ? Math.max(0, CONFIG.MAX_SEATS - count - 1) : null };
+}
+
+// The form asks this after Reserve My Slot (and when the guest opens it again on the same phone): Pending, Approved (with
+// what the e-ticket needs) or Declined. Only what is printed on the ticket is sent (reservation number, name, company), never
+// email or phone; the QR link only once approved.
+function getMyReservation(ref) {
+  if (!cleanRef_(ref)) return { found: false };
+  const t = findTicket_(db_(), ref);
+  if (!t) return { found: false };
+  const status = declined_(t.g) ? 'Declined' : approved_(t.g) ? 'Approved' : 'Pending';
+  const out = { found: true, status: status, ref: t.g.ref, name: t.g.name };
+  if (status === 'Approved') { out.company = t.g.company; out.qr = ticketLink_(t.g.ref); }
+  return out;
+}
+
+// The reservation page asks for its pictures after it has shown, so the page itself stays small and quick.
+function getBackground() {
+  return pictureSrc_('Background');
+}
+
+// A short mark that changes whenever the picture in that file is replaced.
+function pictureVersion_(file) {
+  const src = pictureSrc_(file);
+  return src ? src.length + '-' + src.slice(-16) : '';
+}
+
+// Turns a Google Drive share link into a URL a web page can display.
+function imageUrl_(link) {
+  link = String(link || '').trim();
+  if (!link) return '';
+  const m = link.match(/\/d\/([\w-]{20,})/) || link.match(/[?&]id=([\w-]{20,})/);
+  if (/drive\.google\.com|docs\.google\.com/.test(link) && m) {
+    return 'https://lh3.googleusercontent.com/d/' + m[1] + '=w1200';
+  }
+  return /^https:\/\//.test(link) ? link : '';
+}
+
+// Sponsor logos (name, image, display height) from the Sponsors.html file.
+// Falls back to plain names if that file is missing.
+function sponsorLogos_() {
+  try {
+    return JSON.parse(HtmlService.createHtmlOutputFromFile('Sponsors').getContent());
+  } catch (e) {
+    return CONFIG.SPONSORS.map(n => ({ name: n }));
+  }
+}
+
+/* ---------- the guest tab ---------- */
+
+function getSheet_() {
+  const ss = openSpreadsheet_();
+  let sh = ss.getSheetByName(CONFIG.SHEET_NAME);
+  if (!sh) {
+    // Use the first tab while it is still empty; otherwise add a new tab, so nothing already there is touched.
+    const first = ss.getSheets()[0];
+    sh = first.getLastRow() === 0 && first.getLastColumn() === 0
+      ? first.setName(CONFIG.SHEET_NAME)
+      : ss.insertSheet(CONFIG.SHEET_NAME);
+  }
+  if (sh.getLastColumn() < HEADERS.length) {   // a new tab, or one made before the "Checked In" column
+    sh.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS])
+      .setFontWeight('bold').setBackground('#1d3a24').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+  }
+  scanSheet_(ss);   // the "Scanned QR" tab is there from the start, ready for the door
+  return sh;
+}
+
+function scanSheet_(ss) {
+  if (!CONFIG.SCAN_LOG) return null;
+  let sh = ss.getSheetByName(CONFIG.SCAN_LOG);
+  if (!sh) {
+    sh = ss.insertSheet(CONFIG.SCAN_LOG);
+    sh.getRange(1, 1, 1, SCAN_HEADERS.length).setValues([SCAN_HEADERS])
+      .setFontWeight('bold').setBackground('#1d3a24').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+// The "Status" column: Pending (just registered), Approved (e-ticket emailed) or Declined; empty = pending. It is found by its
+// heading, and added after the last column the first time.
+function statusCol_(sh) {
+  return headerCol_(sh, 'Status');
+}
+
+// A column found by its heading in row 1 (any capitals); added after the last column the first time.
+function headerCol_(sh, title) {
+  const last = Math.max(sh.getLastColumn(), 1);
+  const head = sh.getRange(1, 1, 1, last).getValues()[0].map(h => String(h).trim().toLowerCase());
+  let c = head.indexOf(title.toLowerCase()) + 1;
+  if (!c) {
+    c = last + 1;
+    sh.getRange(1, c).setValue(title).setFontWeight('bold').setBackground('#1d3a24').setFontColor('#ffffff');
+  }
+  return c;
+}
+
+function countRows_(sh) {
+  return Math.max(0, sh.getLastRow() - 1);
+}
+
+// Stop entries like "=HYPERLINK(...)" from being treated as formulas.
+function text_(s) {
+  return /^[=+\-@]/.test(s) ? "'" + s : s;
+}
+
+/* ---------- the guests' company IDs (Google Drive) ---------- */
+
+// The photo or PDF of the guest's company ID from the form, checked before anything is saved.
+const ID_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/heic': '.heic',
+                   'image/heif': '.heif', 'application/pdf': '.pdf' };
+function companyIdBlob_(f) {
+  const m = f && /^data:([\w\/+.-]+);base64,([A-Za-z0-9+\/=]+)$/.exec(String(f.data || ''));
+  if (!m) throw new Error('Please attach your company ID.');
+  const type = m[1].toLowerCase(), ext = ID_TYPES[type];
+  if (!ext) throw new Error('Please attach a photo (JPG or PNG) or a PDF of your company ID.');
+  if (m[2].length > 7000000) throw new Error('Your company ID file is too big (5 MB at most). Please choose a smaller one.');
+  return { blob: Utilities.newBlob(Utilities.base64Decode(m[2]), type, 'Company ID (saving)' + ext), ext: ext };
+}
+
+// The Drive folder for the company IDs: the one in CONFIG.ID_FOLDER_LINK. Without a link, a folder in the Drive of the
+// account the web app runs as, made the first time it is needed (or by setUp); its ID is kept in the Script
+// properties as ID_FOLDER_ID.
+const ID_FOLDER_NAME = 'Block Screening - Company IDs';
+function idFolder_() {
+  if (String(CONFIG.ID_FOLDER_LINK || '').trim()) {
+    const own = linkId_(CONFIG.ID_FOLDER_LINK);
+    if (!own) throw new Error('ID_FOLDER_LINK at the top of Code.gs is not a Google Drive folder link.');
+    return DriveApp.getFolderById(own);
+  }
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty('ID_FOLDER_ID');
+  if (id) {
+    try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) {}
+  }
+  const f = DriveApp.createFolder(ID_FOLDER_NAME);
+  props.setProperty('ID_FOLDER_ID', f.getId());
+  return f;
+}

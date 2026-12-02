@@ -1,0 +1,649 @@
+<!-- The turtle race's runner: the running turtle (green skin, shell, golden belly, sneakers), drawn from its vector
+     shapes into ready-made animation frames that the race draws for every turtle (included before Race with
+     include_('RaceRunner')). Frames: run (8 moments of a stride), tired (6: stopped and catching its breath: panting,
+     a sweat drop, puffs of breath), drink (8: then a drink of water from a sports bottle), idle (2: standing, and a blink) and cheer (4: the winner hopping for joy, mouth
+     open, arms swinging). Eight looks (shell and sneaker colours), so the turtles can be told apart. -->
+<script>
+window.raceRunner = (() => {
+  // the part of the drawing that is used (in its own units), where the ground is, and the turtle's middle
+  const BOX = { x: 125, y: 0, w: 384, h: 380 }, GROUND_Y = 368, MID_X = 318;
+  const LOOKS = [   // one per style (STYLES, below): rock, metal, emo, punk, hip-hop, hippie, office, surfer, cowboy, disco, K-pop, sporty
+    { shell: ['#8d8650', '#605b32', '#363e22'], rim: '#a49b64', shoe: ['#4a4a50', '#151517'] },
+    { shell: ['#78a866', '#3f6e3c', '#1e3a22'], rim: '#9cc98a', shoe: ['#2b2b2b', '#0b0b0b'] },
+    { shell: ['#9a8060', '#624a30', '#33261a'], rim: '#b79a74', shoe: ['#eef2f4', '#8a969c'] },
+    { shell: ['#6f9690', '#3d625c', '#1f3632'], rim: '#93b9b2', shoe: ['#c8322f', '#7a1715'] },
+    { shell: ['#a39866', '#706a3a', '#3f4224'], rim: '#c2b884', shoe: ['#eef2f4', '#8a969c'] },
+    { shell: ['#82955a', '#4f612e', '#2a3618'], rim: '#a3b67a', shoe: ['#c8a26a', '#7a5a2a'] },
+    { shell: ['#8c7458', '#5a4734', '#30251b'], rim: '#ab9374', shoe: ['#4a3020', '#1f140c'] },
+    { shell: ['#83947a', '#55634b', '#2c3426'], rim: '#a6b69b', shoe: ['#5aa5e5', '#215796'] },
+    { shell: ['#9a7a4a', '#6a4f2a', '#3a2a16'], rim: '#b8986a', shoe: ['#8a5a2b', '#4a2e14'] },
+    { shell: ['#88906a', '#5a6040', '#30331f'], rim: '#a8b08a', shoe: ['#f6dc95', '#b38a33'] },
+    { shell: ['#7aa08a', '#4a7058', '#263c2e'], rim: '#9cc4ac', shoe: ['#f5a6c8', '#c4567f'] },
+    { shell: ['#6a8a58', '#3f5f34', '#1f3418'], rim: '#8cae78', shoe: ['#6ff5b0', '#178a50'] }
+  ];
+  const INK = '#293020', SKIN = ['#c6d879', '#94b34f', '#668a34'], BELLY = ['#ffe19a', '#edbd5e', '#b78032'];
+  const P = {};
+  const PATHS = {
+    backArm: 'M365 195Q415 169 430 203L435 231Q429 247 417 237L404 211 376 224Z',
+    backHand: 'M422 230q7-9 11-1l-2 10q-10 6-9-9',
+    backLeg: 'M339 279Q374 269 385 299L389 331Q380 345 365 335L352 311 327 313Z',
+    tail: 'M241 277Q212 304 199 279Q216 290 222 264',
+    shell: 'M222 278Q190 223 220 159Q251 97 306 98Q363 99 381 145L354 243 295 293Z',
+    rim: 'M222 269Q210 215 238 164Q268 114 310 113Q350 114 371 144',
+    scutes: 'M243 144L271 153 293 133 291 113M271 153L264 188 231 200 218 182M264 188L294 208 326 188 326 153 293 133M326 153L359 146 365 125M326 188L351 211M294 208L283 245 250 258 226 236M250 258L256 284M283 245L313 264',
+    belly: 'M351 156Q380 163 375 207Q368 264 321 291Q287 311 249 290Q282 275 293 231Q303 180 324 160Z',
+    bellyLines: 'M314 179Q339 201 374 196M300 209Q332 232 365 228M288 239Q316 262 347 259M274 266Q298 284 322 288M350 172Q350 248 298 297',
+    frontLeg: 'M276 280Q285 303 261 318L236 333Q218 332 218 315L240 296 245 279Z',
+    head: 'M328 174Q321 163 337 141L358 96Q364 66 385 61Q417 48 443 72Q458 87 451 123L446 138Q425 130 415 140L377 151Q367 181 350 184Z',
+    headShine: 'M337 167Q352 166 366 144',
+    brow: 'M390 55Q401 42 415 52M436 57Q444 53 448 60',
+    nostril: 'M434 111l1 2',
+    smile: 'M389 122Q409 134 443 128M389 116Q382 121 389 128',
+    tongue: 'M410 139Q419 133 427 139',
+    sweat: 'M379 87Q367 107 378 109Q391 108 379 87Z',
+    frontArm: 'M297 190Q275 174 251 190Q229 202 228 228Q229 243 248 246Q268 244 270 230L268 218Q286 210 302 220Q315 202 297 190Z',
+    fingers: 'M230 232Q234 222 239 233L240 242Q233 251 230 232M241 237Q245 226 249 237L249 245Q242 252 241 237M252 237Q257 227 260 237L257 244Q251 250 252 237',
+    breath: 'M467 169q15-8 22 0M472 181h24M465 192q15 8 24 0',
+    shoe: 'M-20-10Q-7-5 11-10L26 1Q49 1 59 15L58 27Q18 39-27 25L-30 8Z',
+    toe: 'M17 4Q45-4 59 15L56 21 19 22Z',
+    sole: 'M-28 19Q13 32 59 16L58 28Q13 44-28 29Z',
+    laces: 'M-17-6L-17 18M9 1L23 6M5 7L19 12M1 13L15 18',
+    seam: 'M-22 25Q12 36 51 24'
+  };
+  const path = k => P[k] || (P[k] = new Path2D(PATHS[k]));
+  const grad = (c, x0, y0, x1, y1, cols) => { const g = c.createLinearGradient(x0, y0, x1, y1); cols.forEach((col, i) => g.addColorStop(i / (cols.length - 1), col)); return g; };
+  const rot = (c, deg, x, y) => { c.translate(x, y); c.rotate(deg * Math.PI / 180); c.translate(-x, -y); };
+  function fill(c, k, style, outline){ c.fillStyle = style; c.fill(path(k)); if (outline !== false) { c.lineWidth = outline || 3; c.strokeStyle = INK; c.stroke(path(k)); } }
+  function line(c, k, colour, width){ c.lineWidth = width; c.strokeStyle = colour; c.stroke(path(k)); }
+  function oval(c, x, y, rx, ry, colour, outline, angle){ c.beginPath(); c.ellipse(x, y, rx, ry, (angle || 0) * Math.PI / 180, 0, Math.PI * 2); c.fillStyle = colour; c.fill(); if (outline) { c.lineWidth = outline; c.strokeStyle = INK; c.stroke(); } }
+  function sneaker(c, x, y, deg, look){
+    const H = look.hero;
+    if (H && (H.boot || H.bare)) return H.bare ? H.bare(c, x, y, deg) : boot(c, x, y, deg, H);
+    c.save(); c.translate(x, y); c.rotate(deg * Math.PI / 180);
+    fill(c, 'shoe', grad(c, -30, -10, 32, 39, look.shoe)); fill(c, 'toe', '#fffef0'); fill(c, 'sole', '#faf8ea');
+    line(c, 'laces', '#e5f0ea', 4); line(c, 'seam', '#a5b4ae', 1.5);
+    c.restore();
+  }
+
+  // a hero's boot: the sneaker's shape in the boot's colours, a dark sole, no laces
+  function boot(c, x, y, deg, H){
+    c.save(); c.translate(x, y); c.rotate(deg * Math.PI / 180);
+    fill(c, 'shoe', grad(c, -30, -10, 32, 39, H.boot)); fill(c, 'sole', H.sole || '#22262a');
+    if (H.bootTrim) line(c, 'seam', H.bootTrim, 3);
+    c.restore();
+  }
+
+  // Twelve styles, each a shirt and a hairdo (in the drawing's own units; the hair moves with the head): rock 'n' roll,
+  // metalhead, emo, punk, hip-hop, hippie, office, surfer, cowboy, disco, K-pop, sporty.
+  const STYLES = [
+    { name: 'rock', shirt: 'leather', hair: 'pomp', base: '#1b1b1d', drink: 'beerbottle', dance: { bpm: 120, label: 'Rock \'n\' roll · air guitar', fx: ['♪', '★'], tint: '227,234,237' } },
+    { name: 'metal', shirt: 'metal', hair: 'long', base: '#151515', drink: 'beercan', dance: { bpm: 140, label: 'Metalhead · headbang', fx: ['⚡', '✦'], tint: '255,96,84' } },
+    { name: 'emo', shirt: 'stripes', hair: 'emo', base: '#121212', drink: 'coffee', dance: { bpm: 76, label: 'Emo · slow sway', fx: ['♡', '♪'], tint: '176,128,226' } },
+    { name: 'punk', shirt: 'punk', hair: 'mohawk', base: '#1a1a1a', drink: 'beercan', dance: { bpm: 164, label: 'Punk · pogo', fx: ['✖', '★'], tint: '255,79,160' } },
+    { name: 'hiphop', shirt: 'jersey', hair: 'cap', base: '#5b2a86', drink: 'sodacup', dance: { bpm: 92, label: 'Hip-hop · bounce & dab', fx: ['♫', '✦'], tint: '241,194,77' } },
+    { name: 'hippie', shirt: 'tiedye', hair: 'hippie', base: '#e0734a', drink: 'smoothie', dance: { bpm: 84, label: 'Hippie · peace sway', fx: ['☮', '✿'], tint: '255,176,96' } },
+    { name: 'office', shirt: 'office', hair: 'part', base: '#f4f6f8', drink: 'water', dance: { bpm: 100, label: 'Office · the sprinkler', fx: ['♪', '☕'], tint: '176,196,214' } },
+    { name: 'surfer', shirt: 'hawaii', hair: 'surf', base: '#1fa3a3', drink: 'coconut', dance: { bpm: 150, label: 'Surfer · riding the wave', fx: ['〰', '✦'], tint: '63,206,224' } },
+    { name: 'cowboy', shirt: 'plaid', hair: 'hat', base: '#b3261e', drink: 'whiskey', dance: { bpm: 116, label: 'Cowboy · line dance', fx: ['★', '♪'], tint: '232,174,92' } },
+    { name: 'disco', shirt: 'disco', hair: 'afro', base: '#d9ac4a', drink: 'cocktail', dance: { bpm: 118, label: 'Disco · the point', fx: ['✦', '★'], tint: 'disco' } },
+    { name: 'kpop', shirt: 'sequin', hair: 'swoop', base: '#d8cdf2', drink: 'boba', dance: { bpm: 128, label: 'K-pop · choreo', fx: ['♥', '✦'], tint: '245,166,200' } },
+    { name: 'sporty', shirt: 'sport', hair: 'band', base: '#1f9e5a', drink: 'energy', dance: { bpm: 132, label: 'Sporty · victory jumps', fx: ['★', '✔'], tint: '95,242,166' } }
+  ];
+  const SH = (c, d, fillStyle, outline) => { const p = new Path2D(d); c.fillStyle = fillStyle; c.fill(p); if (outline !== false) { c.lineWidth = outline || 2.5; c.strokeStyle = INK; c.stroke(p); } return p; };
+  // things on the shirt front run along its middle, from the collar (350,165) down to (298,285); across it is 23°
+  function across(c, fn){ c.save(); c.translate(325, 224); c.rotate(23 * Math.PI / 180); fn(); c.restore(); }
+
+  // The shirt over the belly, with its collar (instead of the belly's plates)
+  function shirt(c, st){
+    c.save(); c.clip(path('belly'));
+    c.fillStyle = st.base; c.fillRect(220, 140, 180, 180);
+    switch (st.shirt) {
+      case 'leather':   // a leather jacket open over a white tee, with a zip
+        SH(c, 'M336 156L358 160L330 300L304 300Z', '#f2f2f2', false);
+        c.strokeStyle = '#c9ced2'; c.lineWidth = 3; c.beginPath(); c.moveTo(336, 158); c.lineTo(306, 298); c.stroke();
+        c.strokeStyle = 'rgba(255,255,255,.18)'; c.lineWidth = 4; c.beginPath(); c.moveTo(366, 180); c.quadraticCurveTo(362, 240, 336, 284); c.stroke();
+        break;
+      case 'metal':   // a band tee with a jagged white lightning logo
+        SH(c, 'M330 188L352 192L338 210L360 214L322 252L334 228L312 224Z', '#ececec', 1.5);
+        break;
+      case 'stripes':   // black and pink stripes
+        across(c, () => { c.fillStyle = '#ff4fa0'; for (let y = -96; y < 96; y += 18) c.fillRect(-100, y, 200, 8); });
+        break;
+      case 'punk':   // a white X and paint splatters
+        across(c, () => { c.strokeStyle = '#f2f2f2'; c.lineWidth = 6; c.beginPath(); c.moveTo(-16, -16); c.lineTo(16, 16); c.moveTo(16, -16); c.lineTo(-16, 16); c.stroke(); });
+        [[350, 182, '#ff4fa0'], [312, 262, '#2fe08a'], [346, 248, '#ff4fa0'], [300, 284, '#ff4fa0'], [362, 214, '#2fe08a']].forEach(([x, y, col]) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, 4, 0, Math.PI * 2); c.arc(x + 6, y + 3, 2, 0, Math.PI * 2); c.fill(); });
+        break;
+      case 'jersey':   // a basketball jersey, number 10
+        across(c, () => { c.font = '700 34px Oswald, Anton, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 4; c.strokeStyle = INK; c.strokeText('10', 0, 0); c.fillStyle = '#f1c24d'; c.fillText('10', 0, 0); });
+        c.strokeStyle = '#f1c24d'; c.lineWidth = 6; c.stroke(path('belly'));
+        break;
+      case 'tiedye': {   // rainbow rings
+        const g = c.createRadialGradient(326, 222, 0, 326, 222, 95);
+        ['#e94b5a', '#f39a3c', '#f6d84a', '#5cc67a', '#3fa7e0', '#9d63d6', '#e94b5a', '#f39a3c'].forEach((col, i, a) => g.addColorStop(i / (a.length - 1), col));
+        c.fillStyle = g; c.fillRect(220, 140, 180, 180);
+        break;
+      }
+      case 'office':   // a white shirt and a navy tie
+        SH(c, 'M341 168L353 166L352 180L340 182Z', '#1d2c5a', 1.5);
+        SH(c, 'M340 182L352 180L338 246L326 254L326 236Z', '#1d2c5a', 1.5);
+        c.fillStyle = '#9aa3ad'; [[330, 270], [342, 214]].forEach(([x, y]) => { c.beginPath(); c.arc(x, y, 2.5, 0, Math.PI * 2); c.fill(); });
+        break;
+      case 'hawaii':   // flowers
+        [[344, 186], [318, 238], [356, 236], [300, 278], [334, 276], [366, 200]].forEach(([x, y], i) => {
+          c.fillStyle = i % 2 ? '#ffd1dc' : '#fff4e0';
+          for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; c.beginPath(); c.arc(x + Math.cos(a) * 6, y + Math.sin(a) * 6, 4.5, 0, Math.PI * 2); c.fill(); }
+          c.fillStyle = '#f6c84a'; c.beginPath(); c.arc(x, y, 3, 0, Math.PI * 2); c.fill();
+        });
+        break;
+      case 'plaid':   // red plaid
+        across(c, () => {
+          c.fillStyle = 'rgba(60,8,6,.55)'; for (let v = -110; v < 110; v += 24) { c.fillRect(-110, v, 220, 9); c.fillRect(v, -110, 9, 220); }
+          c.fillStyle = 'rgba(246,216,74,.6)'; for (let v = -98; v < 110; v += 24) { c.fillRect(-110, v, 220, 1.5); c.fillRect(v, -110, 1.5, 220); }
+        });
+        break;
+      case 'disco': {   // shiny gold with light streaks
+        const g = c.createLinearGradient(250, 160, 380, 290); g.addColorStop(0, '#fbe7a8'); g.addColorStop(.5, '#d9ac4a'); g.addColorStop(1, '#9c7426');
+        c.fillStyle = g; c.fillRect(220, 140, 180, 180);
+        c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 3; [[336, 176, 364, 196], [306, 246, 336, 262], [330, 226, 352, 238]].forEach(([a, b, x, y]) => { c.beginPath(); c.moveTo(a, b); c.lineTo(x, y); c.stroke(); });
+        break;
+      }
+      case 'sequin': {   // silver and lilac sequins
+        const g = c.createLinearGradient(250, 160, 380, 290); g.addColorStop(0, '#f4eeff'); g.addColorStop(1, '#a998d8');
+        c.fillStyle = g; c.fillRect(220, 140, 180, 180);
+        c.fillStyle = 'rgba(255,255,255,.85)'; for (let y = 150; y < 300; y += 9) for (let x = 230 + (y % 18 ? 4 : 0); x < 390; x += 9) { c.beginPath(); c.arc(x, y, 1.6, 0, Math.PI * 2); c.fill(); }
+        break;
+      }
+      case 'sport':   // an emerald jersey, number 10
+        across(c, () => { c.font = '700 34px Oswald, Anton, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffffff'; c.fillText('10', 0, 0); });
+        c.strokeStyle = '#ffffff'; c.lineWidth = 6; c.stroke(path('belly'));
+        break;
+    }
+    c.restore();
+    c.lineWidth = 3; c.strokeStyle = INK; c.stroke(path('belly'));
+  }
+  // the collar round the neck (drawn over the neck)
+  function collar(c, st){
+    if (st.shirt === 'office' || st.shirt === 'disco') {
+      const col = st.shirt === 'office' ? '#ffffff' : '#fbe7a8';
+      SH(c, 'M326 162L346 170L330 186Z', col, 2); SH(c, 'M350 154L346 170L366 172Z', col, 2);
+    } else {
+      const trim = { jersey: '#f1c24d', sport: '#ffffff', leather: '#2a2a2e', tiedye: '#f6d84a' }[st.shirt] || st.base;
+      c.lineWidth = 9; c.strokeStyle = INK; c.beginPath(); c.moveTo(325, 164); c.quadraticCurveTo(341, 178, 357, 157); c.stroke();
+      c.lineWidth = 6; c.strokeStyle = trim; c.stroke();
+    }
+  }
+  // a short sleeve at the shoulder of an arm (the arm's own path clips it)
+  function sleeve(c, st, near){
+    const [k, x, y, r] = near ? ['frontArm', 292, 200, 30] : ['backArm', 376, 204, 26];
+    c.save(); c.clip(path(k));
+    c.fillStyle = st.shirt === 'tiedye' ? '#f39a3c' : st.shirt === 'disco' ? '#d9ac4a' : st.shirt === 'sequin' ? '#c9bdf0' : st.base;
+    c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+    c.lineWidth = 3; c.strokeStyle = INK; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.stroke();
+    if (st.shirt === 'stripes') { c.lineWidth = 5; c.strokeStyle = '#ff4fa0'; c.beginPath(); c.arc(x, y, r - 7, 0, Math.PI * 2); c.stroke(); }
+    if (st.shirt === 'sport' || st.shirt === 'jersey') { c.lineWidth = 4; c.strokeStyle = st.shirt === 'sport' ? '#fff' : '#f1c24d'; c.beginPath(); c.arc(x, y, r - 4, 0, Math.PI * 2); c.stroke(); }
+    c.restore();
+  }
+
+  // hair behind the head (long hair down the back, the afro)
+  function hairBack(c, st){
+    if (st.hair === 'long') SH(c, 'M368 70Q330 88 318 150Q312 196 334 206Q338 174 352 160Q356 122 376 96Z', '#141414');
+    if (st.hair === 'hippie') SH(c, 'M368 72Q334 92 326 150Q322 186 340 196Q344 168 354 156Q358 120 376 98Z', '#6b4423');
+    if (st.hair === 'emo') SH(c, 'M368 74Q344 92 340 128Q348 120 360 112Z', '#111');
+    if (st.hair === 'afro') {
+      c.fillStyle = '#3a2416'; c.strokeStyle = INK; c.lineWidth = 3;
+      const blob = () => { c.beginPath(); for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2, r = 56 + (k % 2) * 6; c.lineTo(392 + Math.cos(a) * r, 62 + Math.sin(a) * r * .86); } c.closePath(); };
+      blob(); c.fill(); c.stroke();
+    }
+  }
+  // hair on top of the head, behind the big eyes
+  function hairMid(c, st){
+    switch (st.hair) {
+      case 'pomp':   // a glossy pompadour
+        SH(c, 'M352 106Q344 58 386 42Q424 26 456 42Q466 52 454 64Q440 54 420 58Q402 62 390 74Q376 86 372 106Z', '#151518');
+        c.strokeStyle = 'rgba(255,255,255,.45)'; c.lineWidth = 3; c.beginPath(); c.moveTo(368, 70); c.quadraticCurveTo(398, 44, 446, 42); c.stroke();
+        break;
+      case 'long':
+        SH(c, 'M354 104Q350 62 388 48Q422 38 448 54Q440 62 420 60Q396 62 382 80Q372 92 370 106Z', '#141414');
+        c.strokeStyle = 'rgba(255,255,255,.18)'; c.lineWidth = 2; c.beginPath(); c.moveTo(372, 62); c.quadraticCurveTo(352, 90, 340, 150); c.stroke();
+        break;
+      case 'emo':
+        SH(c, 'M354 104Q350 62 388 48Q422 38 448 54Q440 62 420 60Q396 62 382 80Q372 92 370 106Z', '#111');
+        break;
+      case 'mohawk':   // pink spikes along the middle of the head
+        c.fillStyle = '#ff4fa0'; c.strokeStyle = INK; c.lineWidth = 2.5;
+        [[362, 96, 340, 62, 374, 80], [372, 78, 360, 36, 390, 66], [388, 66, 384, 20, 410, 58], [408, 58, 414, 14, 430, 56], [428, 56, 446, 20, 446, 62]].forEach(([a, b, x, y, e, f]) => {
+          c.beginPath(); c.moveTo(a, b); c.lineTo(x, y); c.lineTo(e, f); c.closePath(); c.fill(); c.stroke();
+        });
+        break;
+      case 'cap':   // a cap on backwards (the brim at the back)
+        SH(c, 'M362 98Q358 56 400 46Q438 40 448 62Q422 58 398 66Q380 74 376 98Z', '#c8322f');
+        SH(c, 'M368 76Q338 72 324 86Q344 94 372 92Z', '#8f1f1d');
+        c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.moveTo(378, 92); c.quadraticCurveTo(388, 64, 420, 54); c.stroke();
+        c.fillStyle = '#8f1f1d'; c.beginPath(); c.arc(404, 46, 4, 0, Math.PI * 2); c.fill();
+        break;
+      case 'hippie':
+        SH(c, 'M354 104Q350 62 388 48Q422 38 448 54Q440 62 420 60Q396 62 382 80Q372 92 370 106Z', '#6b4423');
+        break;
+      case 'part':   // neat, with a side parting
+        SH(c, 'M356 102Q352 64 386 52Q416 44 442 56Q446 62 440 66Q418 58 398 62Q380 68 374 100Z', '#3b2a1e');
+        c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; c.beginPath(); c.moveTo(372, 74); c.quadraticCurveTo(392, 56, 420, 52); c.stroke();
+        break;
+      case 'surf':   // messy blond
+        SH(c, 'M354 104Q344 70 362 58L364 40L380 50L388 30L400 46L414 28L422 46L440 34L438 54L456 50Q448 62 432 60Q410 58 394 66Q378 76 372 104Z', '#e8c25f');
+        break;
+      case 'swoop':   // a pastel pink swoop
+        SH(c, 'M354 102Q348 56 394 42Q434 32 460 50Q450 60 432 56Q412 54 398 66Q382 80 374 102Z', '#f5a6c8');
+        c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = 3; c.beginPath(); c.moveTo(372, 74); c.quadraticCurveTo(400, 46, 448, 46); c.stroke();
+        break;
+      case 'band':   // short hair
+        SH(c, 'M358 100Q354 64 388 52Q416 46 440 56Q434 62 418 60Q398 62 384 72Q374 84 372 100Z', '#1d1d1d');
+        break;
+    }
+  }
+  // in front of the eyes: the emo fringe, the hippie's flower headband, the cowboy hat, the sporty headband
+  function hairFront(c, st){
+    switch (st.hair) {
+      case 'emo':   // the fringe swept down over one eye, with a pink streak
+        SH(c, 'M386 50Q424 36 452 56Q448 72 434 84Q420 98 402 112Q410 92 404 80Q396 66 386 62Z', '#111');
+        c.strokeStyle = '#ff4fa0'; c.lineWidth = 3.5; c.beginPath(); c.moveTo(420, 48); c.quadraticCurveTo(434, 66, 414, 96); c.stroke();
+        break;
+      case 'hippie':
+        c.lineWidth = 7; c.strokeStyle = '#f39a3c'; c.beginPath(); c.moveTo(356, 92); c.quadraticCurveTo(384, 58, 452, 56); c.stroke();
+        [[368, 76, '#ff7aa0'], [398, 60, '#f6d84a'], [430, 55, '#ff7aa0']].forEach(([x, y, col]) => {
+          c.fillStyle = col; for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; c.beginPath(); c.arc(x + Math.cos(a) * 5, y + Math.sin(a) * 5, 4, 0, Math.PI * 2); c.fill(); }
+          c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, 2.5, 0, Math.PI * 2); c.fill();
+        });
+        break;
+      case 'hat':   // a cowboy hat
+        SH(c, 'M374 58Q372 18 410 16Q446 18 442 56Z', '#8a5a2b');
+        c.fillStyle = '#3a2416'; c.fillRect(374, 46, 68, 7);
+        c.save(); c.translate(408, 58); c.rotate(-8 * Math.PI / 180);
+        c.beginPath(); c.ellipse(0, 0, 62, 11, 0, 0, Math.PI * 2); c.fillStyle = '#9c6a36'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = INK; c.stroke();
+        c.restore();
+        break;
+      case 'band':   // an emerald headband with a white stripe
+        c.lineWidth = 10; c.strokeStyle = INK; c.beginPath(); c.moveTo(358, 90); c.quadraticCurveTo(382, 60, 452, 58); c.stroke();
+        c.lineWidth = 7; c.strokeStyle = '#2fe08a'; c.stroke();
+        c.lineWidth = 2; c.strokeStyle = '#ffffff'; c.stroke();
+        break;
+    }
+  }
+
+  LOOKS.forEach((l, i) => { l.style = STYLES[i % STYLES.length]; });
+
+  // The whole turtle in one pose. o: run (0-1), tired (0-1), ph (stride, radians), pant (0-1), drop (sweat 0-1),
+  // eye (1 open, ~0 shut), cheer (0-1), wave (-1..1), jump (drawing units), drink (0 the bottle at the belly .. 1 at
+  // the mouth), gulp (0-1, a squeeze), level (water left in the bottle, 0-1).
+  // A hero (look.hero, from the RaceHeroes file) adds to this: its suit colours, and hooks that draw its cape, chest,
+  // shell, hair, mask and what it holds; o.h passes a hero pose's extras (a roar, a glow, a dizzy look...).
+  function draw(c, o, look){
+    const s = Math.sin(o.ph), co = Math.cos(o.ph), run = o.run, tired = o.tired, calm = 1 - tired, pant = o.pant, ch = o.cheer, dk = o.drink || 0, st = look.style;
+    const H = look.hero, hh = o.h || {}, SK = (H && H.skin) || SKIN, AS = (H && H.armScale) || 1;
+    c.save();
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    const d = o.d || {};   // dancing: extra angles (degrees) for the body, arms, legs and head, and a shift
+    c.translate(d.dx || 0, -Math.abs(co) * 9 * run + pant * 2 * tired - o.jump);
+    rot(c, s * 1.3 * run + 5 * tired - 5 * ch - 3 * dk + (d.body || 0), 320, 360);   // (leaning back a little to cheer; swaying on the feet)
+    if (H && H.cape) H.cape(c, o, hh);   // a cape, behind it all
+    const armUp = (d.armB || 0) < -40;   // dancing with the far arm raised: it shows in front of the body
+    const farArm = () => { c.save(); rot(c, s * 24 * run + 16 * tired + ch * o.wave * 30 + (d.armB || 0), 374, 206);   // the far arm
+      const ks = armUp ? Math.max(1.35, AS) : AS;   // (stretched a little when raised, so it shows; bulky arms are big enough already)
+      if (ks !== 1) { c.translate(374, 206); c.scale(ks, ks); c.translate(-374, -206); }
+      if (H && H.armDraw) H.armDraw(c, false, o, hh);   // a hero's own arm (Hulk's)
+      else { fill(c, 'backArm', H ? H.limbB : '#7f9e43'); if (st) sleeve(c, st, false); if (H && H.sleeve) H.sleeve(c, false, hh); fill(c, 'backHand', H ? H.glove : '#eee4b5'); }
+      if (H && H.handB) H.handB(c, o, hh); c.restore(); };
+    if (!armUp) farArm();
+    c.save(); rot(c, -s * 43 * run + (d.legB || 0), 343, 286);   // the far leg
+    fill(c, 'backLeg', H ? H.legB : '#76933e'); if (H && H.thigh) H.thigh(c, false, hh); sneaker(c, 382, 333, s * 16 * run - (d.legB || 0) * .5, look); c.restore();
+    fill(c, 'tail', H ? H.tail : '#8eaa4c');
+    c.save(); c.translate(320, 270); c.scale(1 + pant * .014 * tired, 1 + pant * .022 * tired); c.translate(-320, -270);   // the body breathes
+    fill(c, 'shell', grad(c, 190, 97, 362, 293, look.shell));
+    c.save(); c.clip(path('shell'));
+    if (H && H.shellArt) H.shellArt(c, hh);
+    c.fillStyle = 'rgba(255,255,255,.12)'; c.beginPath(); c.ellipse(268, 142, 46, 22, -.5, 0, Math.PI * 2); c.fill();   // a shine on the shell
+    c.restore();
+    line(c, 'rim', look.rim, 6); if (!H || H.scutes !== false) line(c, 'scutes', (H && H.scutes) || '#30371f', 2.5);
+    if (H && H.chest) { c.save(); c.clip(path('belly')); H.chest(c, hh); c.restore(); c.lineWidth = 3; c.strokeStyle = INK; c.stroke(path('belly')); }
+    else { fill(c, 'belly', grad(c, 249, 156, 354, 311, BELLY)); if (st) shirt(c, st); else line(c, 'bellyLines', '#8d6c32', 2); }
+    c.restore();
+    c.save(); rot(c, s * 43 * run + (d.legF || 0), 263, 283);   // the near leg
+    fill(c, 'frontLeg', grad(c, 218, 279, 272, 333, (H && H.leg) || SK));
+    if (H) { if (H.thigh) H.thigh(c, true, hh); }
+    else { oval(c, 251, 303, 5, 7, '#6c8c38'); oval(c, 239, 315, 4, 4, '#6c8c38'); oval(c, 258, 293, 3, 3, '#6c8c38'); }
+    sneaker(c, 227, 333, -s * 16 * run - (d.legF || 0) * .5, look); c.restore();
+    c.save(); rot(c, co * 3 * run + (12 + pant * 2) * tired - ch * 10 - dk * 12 + (o.gulp || 0) * 2.5 + (d.head || 0), 347, 169);   // neck and head (tipped back to drink)
+    if (st) hairBack(c, st);
+    if (H && H.headBack) H.headBack(c, o, hh);
+    fill(c, 'head', grad(c, 321, 48, 431, 184, SK)); line(c, 'headShine', H ? (H.shine || 'rgba(255,255,255,.3)') : '#d7e18c', 5);
+    if (!H || H.spots) { oval(c, 364, 115, 5, 8, '#78943f', 0, 20); oval(c, 371, 99, 4, 4, '#78943f'); oval(c, 378, 83, 5, 5, '#78943f'); oval(c, 359, 133, 3, 3, '#78943f'); oval(c, 387, 72, 3, 3, '#78943f'); }
+    if (st) hairMid(c, st);
+    if (H && H.headMid) H.headMid(c, o, hh);
+    const face = !(H && H.mask);   // a full mask or helmet hides the eyes and mouth (it draws its own lenses)
+    if (face) {
+    c.save(); c.translate(0, 85); c.scale(1, Math.max(.06, o.eye)); c.translate(0, -85);   // eyes (they blink)
+    oval(c, 440, 83, 12, 20, '#fff4cf', 3); oval(c, 445, 84, 6, 12, '#3b2b1d'); oval(c, 447, 80, 2.2, 4, '#fff');
+    oval(c, 408, 85, 20, 26, '#fff3cb', 3, -15); oval(c, 416, 85, 10, 17, '#6d4b27'); oval(c, 420, 85, 6, 13, '#151c14'); oval(c, 420, 77, 3.5, 5, '#fff');
+    c.restore();
+    c.save(); c.translate(0, -ch * 5); c.lineWidth = 5; c.strokeStyle = INK; c.stroke(H && H.brow ? new Path2D(H.brow) : path('brow')); c.restore();   // brows go up when cheering
+    c.lineWidth = 4; c.strokeStyle = INK; c.stroke(path('nostril'));
+    }
+    const open = face ? Math.max(tired, ch, hh.roar || 0) : 0;   // an open mouth: panting, a cheer (or a hero's roar)
+    if (face && calm * (1 - ch) * (1 - dk) * (1 - (hh.roar || 0)) > .02) { c.globalAlpha = calm * (1 - ch) * (1 - dk) * (1 - (hh.roar || 0)); line(c, 'smile', INK, 2.5); c.globalAlpha = 1; }
+    if (open > .02) {
+      c.save(); c.globalAlpha = open; c.translate(419, 135); c.scale(1, ch ? 1.15 : hh.roar ? 1.3 : .7 + pant * .65 * tired); c.translate(-419, -135);   // (a roar or a shout: wide open)
+      oval(c, 419, 135, 14, 8, '#342821', 3); line(c, 'tongue', '#db927c', 3); c.restore();
+    }
+    if (tired && o.drop < 1) { c.save(); c.globalAlpha = tired * (1 - o.drop); c.translate(0, o.drop * 24); fill(c, 'sweat', '#8bd5e1', 1.5); c.restore(); }
+    if (st) hairFront(c, st);
+    if (H && H.headFront) H.headFront(c, o, hh);   // the mask or helmet, glasses, a beard
+    c.restore();
+    if (st) collar(c, st);
+    if (H && H.neck) H.neck(c, hh);
+    if (armUp) farArm();
+    if (dk) drinkArm(c, o, st);   // the near arm holding the water bottle
+    else {   // the near arm (cheering: the arms swing as it hops)
+      c.save(); rot(c, -s * 24 * run + 18 * tired - ch * o.wave * 30 + (d.armF || 0), 294, 202);
+      const reach = H && (d.armF || 0) > 60 ? 1 + .3 * Math.min(1, ((d.armF || 0) - 60) / 60) : 1, kn = Math.max(AS, reach);   // a hero's raised arm reaches up (more the higher it goes); bulky arms are long enough already
+      if (kn !== 1) { c.translate(294, 202); c.scale(kn, kn); c.translate(-294, -202); }
+      if (H && H.handUnder) H.handUnder(c, o, hh);   // something held behind the hand (a hammer's handle, a staff)
+      if (H && H.armDraw) H.armDraw(c, true, o, hh);   // a hero's own arm (Hulk's)
+      else {
+        fill(c, 'frontArm', grad(c, 228, 174, 298, 246, (H && H.arm) || SK));
+        if (!H || H.spots) { oval(c, 253, 198, 6, 4, '#748f3e'); oval(c, 242, 210, 4, 4, '#748f3e'); oval(c, 263, 195, 3, 3, '#748f3e'); }
+        if (st) sleeve(c, st, true);
+        if (H && H.sleeve) H.sleeve(c, true, hh);
+        fill(c, 'fingers', H ? H.glove : '#fff0c5', 2);
+      }
+      if (H && H.hand) H.hand(c, o, hh);   // what it holds (a shield, a hammer), or a glow
+      c.restore();
+    }
+    if (H && H.over) H.over(c, o, hh);   // over everything (flames, a glow)
+    c.restore();
+    if (tired) { c.save(); c.globalAlpha = tired * pant * .65; c.translate(pant * 10, 0); c.lineCap = 'round'; line(c, 'breath', '#b9c9b2', 2.5); c.restore(); }
+  }
+
+  // What each style drinks after the race, drawn along the drink's own line: x runs from the hand (0) towards the mouth,
+  // reach is the end that goes to the lips (a rim, a bottle top or a straw tip), y is across.
+  const DRINKS = {
+    sports: { reach: 58, squeeze: true, draw(c, lv){   // the emerald sports bottle
+      c.beginPath(); c.moveTo(-24, -13); c.lineTo(36, -13); c.quadraticCurveTo(44, -12, 46, -7); c.lineTo(46, 7); c.quadraticCurveTo(44, 12, 36, 13); c.lineTo(-24, 13); c.quadraticCurveTo(-28, 0, -24, -13); c.closePath();
+      c.fillStyle = 'rgba(47,224,138,.55)'; c.fill();
+      c.save(); c.clip(); c.fillStyle = 'rgba(160,235,255,.75)'; c.fillRect(-30, -14, 70 * lv, 28); c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(-22, -10, 56, 4); c.restore();
+      c.stroke();
+      c.fillStyle = '#04140c'; c.fillRect(2, -13, 16, 26); c.strokeRect(2, -13, 16, 26); c.fillStyle = '#e3eaed'; c.fillRect(8, -13, 3, 26);
+      c.fillStyle = '#e3eaed'; c.fillRect(46, -8, 6, 16); c.strokeRect(46, -8, 6, 16);
+      c.beginPath(); c.moveTo(52, -4); c.lineTo(58, -2.5); c.lineTo(58, 2.5); c.lineTo(52, 4); c.closePath(); c.fillStyle = '#fff'; c.fill(); c.stroke();
+    } },
+    water: { reach: 50, squeeze: true, draw(c, lv){   // a plain bottle of water
+      c.beginPath(); c.moveTo(-26, -12); c.lineTo(30, -12); c.quadraticCurveTo(36, -11, 36, -6); c.lineTo(42, -6); c.lineTo(42, 6); c.lineTo(36, 6); c.quadraticCurveTo(36, 11, 30, 12); c.lineTo(-26, 12); c.closePath();
+      c.fillStyle = 'rgba(205,236,255,.45)'; c.fill();
+      c.save(); c.clip(); c.fillStyle = 'rgba(140,210,250,.6)'; c.fillRect(-30, -13, 64 * lv, 26); c.restore();
+      c.stroke();
+      c.lineWidth = 1.2; [-18, -10, 22, 28].forEach(x => { c.beginPath(); c.moveTo(x, -12); c.lineTo(x, 12); c.stroke(); }); c.lineWidth = 2.5;
+      c.fillStyle = '#2f6fd6'; c.fillRect(-2, -12, 18, 24); c.strokeRect(-2, -12, 18, 24);
+      c.fillStyle = '#2f6fd6'; c.fillRect(42, -7, 8, 14); c.strokeRect(42, -7, 8, 14);
+    } },
+    beerbottle: { reach: 55, draw(c){   // a beer bottle (amber glass)
+      c.beginPath(); c.moveTo(-26, -13); c.lineTo(20, -13); c.quadraticCurveTo(28, -12, 32, -5); c.lineTo(52, -4.5); c.lineTo(52, 4.5); c.lineTo(32, 5); c.quadraticCurveTo(28, 12, 20, 13); c.lineTo(-26, 13); c.quadraticCurveTo(-29, 0, -26, -13); c.closePath();
+      c.fillStyle = '#8a4b12'; c.fill(); c.stroke();
+      c.fillStyle = 'rgba(255,230,180,.35)'; c.fillRect(-22, -9, 48, 3);
+      c.fillStyle = '#f2e6c8'; c.fillRect(-10, -13, 24, 26); c.strokeRect(-10, -13, 24, 26);
+      c.beginPath(); c.ellipse(2, 0, 7, 9, 0, 0, Math.PI * 2); c.fillStyle = '#c8322f'; c.fill();
+      c.fillStyle = '#d7dee2'; c.fillRect(52, -5.5, 3, 11); c.strokeRect(52, -5.5, 3, 11);
+    } },
+    beercan: { reach: 36, draw(c, lv, st){   // a beer can: black with a lightning bolt (metal), silver and red (punk)
+      const metal = st.name === 'metal';
+      c.beginPath(); if (c.roundRect) c.roundRect(-16, -14, 48, 28, 4); else c.rect(-16, -14, 48, 28);
+      c.fillStyle = metal ? '#1a1a1a' : '#cfd5d9'; c.fill(); c.stroke();
+      if (metal) { c.fillStyle = '#ececec'; c.beginPath(); c.moveTo(14, -10); c.lineTo(4, 1); c.lineTo(10, 1); c.lineTo(2, 11); c.lineTo(18, -2); c.lineTo(11, -2); c.closePath(); c.fill(); }
+      else { c.fillStyle = '#c8322f'; c.fillRect(-4, -14, 22, 28); c.strokeRect(-4, -14, 22, 28); c.fillStyle = '#fff'; c.font = '700 11px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('X', 7, 1); }
+      c.fillStyle = '#e3eaed'; c.fillRect(32, -12, 4, 24); c.strokeRect(32, -12, 4, 24);
+      c.fillStyle = 'rgba(255,255,255,.3)'; c.fillRect(-12, -10, 40, 3);
+    } },
+    coffee: { reach: 28, draw(c){   // black coffee in a dark mug with a broken heart
+      c.beginPath(); c.arc(4, 18, 9, 0, Math.PI * 2); c.lineWidth = 6; c.strokeStyle = INK; c.stroke(); c.lineWidth = 3.5; c.strokeStyle = '#3a2a40'; c.stroke(); c.lineWidth = 2.5; c.strokeStyle = INK;   // the handle
+      c.beginPath(); if (c.roundRect) c.roundRect(-12, -15, 38, 30, 4); else c.rect(-12, -15, 38, 30);
+      c.fillStyle = '#3a2a40'; c.fill(); c.stroke();
+      c.fillStyle = '#2a170c'; c.fillRect(24, -13, 4, 26); c.strokeRect(24, -13, 4, 26);   // the coffee
+      c.fillStyle = '#ff4fa0'; c.beginPath(); c.moveTo(6, 6); c.bezierCurveTo(-4, -2, 0, -10, 6, -5); c.bezierCurveTo(12, -10, 16, -2, 6, 6); c.fill();
+      c.strokeStyle = '#3a2a40'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(6, -5); c.lineTo(4, 0); c.lineTo(8, 2); c.stroke(); c.strokeStyle = INK; c.lineWidth = 2.5;
+    } },
+    sodacup: { reach: 52, squeeze: true, draw(c){   // a big soda cup with a lid and a straw
+      c.fillStyle = '#ffffff'; c.fillRect(18, -3, 34, 5); c.strokeRect(18, -3, 34, 5); c.fillStyle = '#c8322f'; [24, 34, 44].forEach(x => c.fillRect(x, -3, 4, 5));
+      c.beginPath(); c.moveTo(-24, -11); c.lineTo(14, -16); c.lineTo(14, 16); c.lineTo(-24, 11); c.closePath(); c.fillStyle = '#ffffff'; c.fill();
+      c.save(); c.clip(); c.fillStyle = '#c8322f'; for (let x = -24; x < 16; x += 10) c.fillRect(x, -17, 5, 34); c.restore(); c.stroke();
+      c.fillStyle = '#f2f2f2'; c.fillRect(14, -17, 5, 34); c.strokeRect(14, -17, 5, 34);
+    } },
+    smoothie: { reach: 54, draw(c){   // a green smoothie in a jar, with a striped paper straw and a flower
+      c.fillStyle = '#ffffff'; c.fillRect(20, -3, 34, 6); c.strokeRect(20, -3, 34, 6); c.fillStyle = '#5cc67a'; [26, 36, 46].forEach(x => c.fillRect(x, -3, 4, 6));
+      c.beginPath(); if (c.roundRect) c.roundRect(-24, -14, 44, 28, 5); else c.rect(-24, -14, 44, 28);
+      c.fillStyle = '#7cc246'; c.fill(); c.stroke();
+      c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(-20, -10, 34, 3);
+      c.fillStyle = '#c9ced2'; c.fillRect(18, -15, 5, 30); c.strokeRect(18, -15, 5, 30);
+      c.fillStyle = '#ff7aa0'; for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; c.beginPath(); c.arc(-6 + Math.cos(a) * 4, 2 + Math.sin(a) * 4, 3.2, 0, Math.PI * 2); c.fill(); }
+      c.fillStyle = '#f6d84a'; c.beginPath(); c.arc(-6, 2, 2.2, 0, Math.PI * 2); c.fill();
+    } },
+    coconut: { reach: 52, draw(c){   // a coconut with a bendy straw and a little umbrella
+      c.fillStyle = '#ff7aa0'; c.fillRect(12, -2.5, 40, 5); c.strokeRect(12, -2.5, 40, 5);
+      c.strokeStyle = INK; c.beginPath(); c.moveTo(8, -6); c.lineTo(10, -30); c.stroke();
+      c.beginPath(); c.moveTo(-6, -28); c.quadraticCurveTo(10, -46, 26, -28); c.closePath(); c.fillStyle = '#f6d84a'; c.fill(); c.stroke();
+      c.fillStyle = '#3fa7e0'; c.beginPath(); c.moveTo(10, -38); c.lineTo(4, -29); c.lineTo(16, -29); c.closePath(); c.fill();
+      c.beginPath(); c.arc(-2, 0, 18, 0, Math.PI * 2); c.fillStyle = '#7a4a22'; c.fill(); c.stroke();
+      c.beginPath(); c.ellipse(13, 0, 4, 13, 0, 0, Math.PI * 2); c.fillStyle = '#fff7e6'; c.fill(); c.lineWidth = 1.5; c.stroke(); c.lineWidth = 2.5;
+      c.strokeStyle = 'rgba(40,20,8,.6)'; c.lineWidth = 1.2; [[-14, -8, 2, -14], [-16, 4, 0, 12], [-8, -14, -10, 10]].forEach(([a, b, x, y]) => { c.beginPath(); c.moveTo(a, b); c.lineTo(x, y); c.stroke(); }); c.strokeStyle = INK; c.lineWidth = 2.5;
+    } },
+    whiskey: { reach: 42, draw(c){   // a whiskey jug marked XXX
+      c.beginPath(); c.moveTo(-22, -16); c.quadraticCurveTo(-30, 0, -22, 16); c.lineTo(14, 16); c.quadraticCurveTo(24, 14, 26, 6); c.lineTo(36, 6); c.lineTo(36, -6); c.lineTo(26, -6); c.quadraticCurveTo(24, -14, 14, -16); c.closePath();
+      c.fillStyle = '#6b3b17'; c.fill(); c.stroke();
+      c.fillStyle = 'rgba(255,220,170,.3)'; c.fillRect(-18, -11, 30, 3);
+      c.fillStyle = '#f2e6c8'; c.fillRect(-12, -10, 22, 20); c.strokeRect(-12, -10, 22, 20);
+      c.save(); c.translate(-1, 0); c.rotate(Math.PI / 2); c.fillStyle = '#1d1410'; c.font = '700 10px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('XXX', 0, 0); c.restore();
+      c.fillStyle = '#c9a26a'; c.fillRect(36, -5, 6, 10); c.strokeRect(36, -5, 6, 10);
+    } },
+    cocktail: { reach: 36, draw(c){   // a martini with an olive
+      c.fillStyle = 'rgba(220,240,255,.5)';
+      c.beginPath(); c.moveTo(-22, -12); c.lineTo(-22, 12); c.stroke();   // the foot
+      c.beginPath(); c.moveTo(-22, 0); c.lineTo(8, 0); c.stroke();   // the stem
+      c.beginPath(); c.moveTo(8, 0); c.lineTo(36, -20); c.lineTo(36, 20); c.closePath(); c.fill(); c.stroke();
+      c.beginPath(); c.moveTo(16, 0); c.lineTo(34, -13); c.lineTo(34, 13); c.closePath(); c.fillStyle = 'rgba(255,140,190,.75)'; c.fill();
+      c.beginPath(); c.moveTo(18, -16); c.lineTo(30, 6); c.stroke();
+      c.beginPath(); c.arc(27, 1, 4.5, 0, Math.PI * 2); c.fillStyle = '#6a8a2a'; c.fill(); c.stroke(); c.fillStyle = '#c8322f'; c.beginPath(); c.arc(28, 1, 1.6, 0, Math.PI * 2); c.fill();
+    } },
+    boba: { reach: 54, squeeze: true, draw(c){   // bubble tea: pearls, a dome lid and a wide straw
+      c.fillStyle = 'rgba(255,170,210,.8)'; c.fillRect(18, -4.5, 36, 9); c.strokeRect(18, -4.5, 36, 9);
+      c.beginPath(); c.moveTo(-24, -12); c.lineTo(14, -15); c.lineTo(14, 15); c.lineTo(-24, 12); c.closePath(); c.fillStyle = '#ead2c0'; c.fill();
+      c.save(); c.clip(); c.fillStyle = '#2a1a12'; for (let k = 0; k < 9; k++) { c.beginPath(); c.arc(-21 + (k % 3) * 5, -8 + Math.floor(k / 3) * 7 + (k % 2) * 2, 2.6, 0, Math.PI * 2); c.fill(); } c.restore(); c.stroke();
+      c.beginPath(); c.moveTo(14, -16); c.quadraticCurveTo(24, 0, 14, 16); c.closePath(); c.fillStyle = 'rgba(255,255,255,.7)'; c.fill(); c.stroke();
+      c.fillStyle = '#ff4fa0'; c.beginPath(); c.moveTo(0, 6); c.bezierCurveTo(-8, 0, -5, -7, 0, -3); c.bezierCurveTo(5, -7, 8, 0, 0, 6); c.fill();
+    } },
+    energy: { reach: 42, draw(c){   // an energy drink: a tall emerald and black can with a lightning bolt
+      c.beginPath(); if (c.roundRect) c.roundRect(-20, -12, 58, 24, 4); else c.rect(-20, -12, 58, 24);
+      c.fillStyle = '#0e1411'; c.fill(); c.stroke();
+      c.save(); c.clip(); c.fillStyle = '#2fe08a'; c.beginPath(); c.moveTo(-20, 12); c.lineTo(10, -12); c.lineTo(22, -12); c.lineTo(-8, 12); c.closePath(); c.fill(); c.restore();
+      c.fillStyle = '#f6d84a'; c.beginPath(); c.moveTo(20, -9); c.lineTo(10, 1); c.lineTo(16, 1); c.lineTo(8, 10); c.lineTo(24, -2); c.lineTo(17, -2); c.closePath(); c.fill(); c.lineWidth = 1.2; c.stroke(); c.lineWidth = 2.5;
+      c.fillStyle = '#e3eaed'; c.fillRect(38, -10, 4, 20); c.strokeRect(38, -10, 4, 20);
+    } }
+  };
+  // The near arm bringing the style's drink up to the mouth: from the belly (dk 0) to its top, rim or straw at the
+  // lips (dk 1). A gulp squeezes a soft one (bottles, cups) or tips a hard one a little more.
+  function drinkArm(c, o, st){
+    const dk = o.drink, g = o.gulp || 0, lv = o.level == null ? .7 : o.level, mix = (a, b) => a + (b - a) * dk;
+    const D = DRINKS[(st && st.drink) || 'sports'] || DRINKS.sports, sc = 1.25, ang = -27 * Math.PI / 180;
+    const H1 = [408 - D.reach * sc * Math.cos(ang), 122 - D.reach * sc * Math.sin(ang)];   // where the hand ends up: the drink's end at the lips
+    const S = [296, 204], H = [mix(300, H1[0]), mix(238, H1[1])], E = [mix(268, (S[0] + H1[0]) / 2), mix(228, (S[1] + H1[1]) / 2 + 44)];   // shoulder, hand, elbow
+    [[25, INK], [20, '#94b34f']].forEach(([w, col]) => { c.beginPath(); c.moveTo(S[0], S[1]); c.lineTo(E[0], E[1]); c.lineTo(H[0], H[1]); c.lineWidth = w; c.strokeStyle = col; c.stroke(); });
+    if (st) [[31, INK], [26, st.base]].forEach(([w, col]) => { c.beginPath(); c.moveTo(S[0], S[1]); c.lineTo(S[0] + (E[0] - S[0]) * .6, S[1] + (E[1] - S[1]) * .6); c.lineWidth = w; c.strokeStyle = col; c.stroke(); });   // the sleeve
+    c.save(); c.translate(H[0], H[1]); c.rotate(mix(-90, -27) * Math.PI / 180 - (D.squeeze ? 0 : g * .06));
+    c.scale(sc, sc * (D.squeeze ? 1 - g * .12 : 1));
+    c.lineWidth = 2.5; c.strokeStyle = INK; c.lineJoin = 'round';
+    D.draw(c, lv, st || {});
+    c.beginPath(); c.ellipse(0, 0, 11, 13, 0, 0, Math.PI * 2); c.fillStyle = '#b8cf6c'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = INK; c.stroke();   // the hand round it
+    c.lineWidth = 1.6; c.beginPath(); c.moveTo(-4, -9); c.lineTo(-4, 9); c.moveTo(3, -10); c.lineTo(3, 10); c.stroke();   // fingers
+    c.restore();
+  }
+
+  const POSES = {
+    run: k => ({ run: 1, tired: 0, ph: k / 16 * Math.PI * 2, pant: 0, drop: 1, eye: 1, cheer: 0, wave: 0, jump: 0 }),
+    tired: k => { const p = (Math.sin(k / 12 * Math.PI * 2) + 1) / 2; return { run: 0, tired: 1, ph: 0, pant: p, drop: k / 12, eye: .72, cheer: 0, wave: 0, jump: 0 }; },
+    idle: k => ({ run: 0, tired: 0, ph: 0, pant: 0, drop: 1, eye: k ? .1 : 1, cheer: 0, wave: 0, jump: 0 }),
+    cheer: k => ({ run: 0, tired: 0, ph: 0, pant: 0, drop: 1, eye: 1, cheer: 1, wave: Math.sin(k / 8 * Math.PI * 2), jump: Math.abs(Math.sin(k / 8 * Math.PI)) * 26 }),
+    // drinking: 0-2 raising the bottle, 3-6 gulping (eyes half shut, a loop), 7 lowering it
+    drink: k => { const gulping = k >= 3 && k <= 6; return { run: 0, tired: 0, ph: 0, pant: 0, drop: 1, eye: gulping ? .3 : 1, cheer: 0, wave: 0, jump: 0,
+      drink: k < 3 ? [.3, .65, .92][k] : k === 7 ? .45 : 1, gulp: gulping ? [0, .7, 1, .4][k - 3] : 0, level: gulping ? .72 - (k - 3) * .04 : .75 }; }
+  };
+  const COUNT = { run: 16, tired: 12, idle: 2, cheer: 8, drink: 8 };   // (many frames: smooth)
+  // other files add looks (heroes) and poses: addLooks gives the first new look's number
+  const addLooks = list => { const at = LOOKS.length; LOOKS.push(...list); return at; };
+  const addPoses = map => Object.keys(map).forEach(k => { COUNT[k] = map[k][0]; POSES[k] = map[k][1]; });
+  const SIZES = [260, 170, 90];   // frames are made at these heights (px) and drawn smaller as needed (260: the big ones up front)
+  const cache = new Map();
+  const size = px => px > SIZES[1] * 1.1 ? SIZES[0] : px > SIZES[2] * 1.1 ? SIZES[1] : SIZES[2];
+  const keyOf = (look, state, k, h, shout) => look + '|' + state + '|' + k + '|' + h + (shout ? '|shout' : '');
+  // Making a frame takes a millisecond or more (a big one several), so at most BUDGET ms of it in one screen frame:
+  // past that, a frame that isn't made yet is shown as one that is (the same moment at another size, or `instead`:
+  // what the turtle showed last, a frame or two late) and made in the browser's spare time. warm(): frames to make
+  // ahead in spare time (a race asks for its heroes' frames at Start, during the entrances).
+  const BUDGET = 4, queue = [], queued = new Set();
+  let spent = 0, frameAt = -1, idling = false;
+  // One frame (a canvas): look, state (run / tired / idle / cheer / a hero's pose), k = which moment, px = how tall it
+  // will be drawn; shout: the same moment with the mouth wide open.
+  function frame(look, state, k, px, shout, instead){
+    const h = size(px), key = keyOf(look, state, k, h, shout), cv = cache.get(key);
+    if (cv) return cv;
+    const now = document.timeline && document.timeline.currentTime != null ? document.timeline.currentTime : performance.now();
+    if (now !== frameAt) { frameAt = now; spent = 0; }   // (a new screen frame: a new budget)
+    if (spent > BUDGET) {
+      let ready = null;
+      for (const h2 of SIZES) if (!ready) ready = cache.get(keyOf(look, state, k, h2, shout));
+      if (!ready && shout) ready = cache.get(keyOf(look, state, k, h, false));
+      ready = ready || instead;
+      if (ready) { want(look, state, k, h, shout); return ready; }
+    }
+    const t0 = performance.now(), made = make(look, state, k, h, shout, key);
+    spent += performance.now() - t0;
+    return made;
+  }
+  function want(look, state, k, h, shout){
+    const key = keyOf(look, state, k, h, shout);
+    if (cache.has(key) || queued.has(key) || !POSES[state]) return;
+    queued.add(key); queue.push([look, state, k, h, shout, key]);
+    if (!idling) { idling = true; later(work); }
+  }
+  const later = f => window.requestIdleCallback ? requestIdleCallback(f, { timeout: 400 }) : setTimeout(() => f({ timeRemaining: () => 6, didTimeout: true }), 40);
+  function work(dl){   // in spare time: a few frames, while there's time left (at least one if it waited long)
+    let n = 0;
+    while (queue.length && (dl.timeRemaining() > 3 || (dl.didTimeout && n < 2))) { const q = queue.shift(); queued.delete(q[5]); if (!cache.has(q[5])) make(q[0], q[1], q[2], q[3], q[4], q[5]); n++; }
+    if (queue.length) later(work); else idling = false;
+  }
+  const warm = list => list.forEach(([look, state, k, px, shout]) => want(look, state, k, size(px), shout));
+  function make(look, state, k, h, shout, key){
+    const cv = document.createElement('canvas');
+    cv.height = h; cv.width = Math.ceil(h * BOX.w / BOX.h);
+    const c = cv.getContext('2d'), sc = h / BOX.h;
+    c.scale(sc, sc); c.translate(-BOX.x, -BOX.y);
+    let o = POSES[state](k % COUNT[state]);
+    if (shout) o = Object.assign({}, o, { h: Object.assign({}, o.h, { roar: 1 }) });
+    draw(c, o, LOOKS[look % LOOKS.length]);
+    cache.set(key, cv); cv.k = key;   // (k: which frame it is, for a flash painted over it)
+    if (window.createImageBitmap) createImageBitmap(cv).then(b => { if (cache.get(key) === cv) { b.k = key; cache.set(key, b); } }, () => {});   // (then drawn from the graphics card's copy: quicker)
+    return cv;
+  }
+  // Speed lines streaming behind a turtle on a spurt, for a frame drawn at x, y (top left), w x h.
+  function speedLines(c, x, y, w, h, t){
+    const X = v => x + (v - BOX.x) / BOX.w * w, Y = v => y + (v - BOX.y) / BOX.h * h, off = (t * 90) % 22;
+    c.save(); c.lineCap = 'round'; c.lineWidth = Math.max(1, h * .008); c.strokeStyle = 'rgba(210,255,230,.7)';
+    [[151, 192, 214], [128, 180, 235], [150, 177, 255]].forEach(([a, b, yy]) => { c.beginPath(); c.moveTo(X(a - off), Y(yy)); c.lineTo(X(b - off), Y(yy)); c.stroke(); });
+    c.restore();
+  }
+  // The winner's dance, in the style of its look, drawn live at time t (seconds) into a w x h area: the rocker plays
+  // air guitar, the metalhead headbangs, the emo sways slowly with its head down, the punk pogoes, hip-hop bounces
+  // and dabs, the hippie sways with its arms up, office does the sprinkler, the surfer rides a wave, the cowboy
+  // line-dances swinging a lasso, disco does the point, K-pop does crisp choreography with a finger heart, sporty does
+  // jumping jacks and fist pumps. Each at its own tempo (STYLES dance.bpm).
+  // Angles are added to the pose: arms (F near, B far; B below 0 is raised forward), legs (below 0 kicks forward),
+  // head (below 0 looks up, above 0 nods down), body (sways round the feet), dx (steps sideways), jump (up).
+  function dance(c, t, look, w, h){
+    const L = LOOKS[look % LOOKS.length], st = L.style || STYLES[0], bpm = st.dance ? st.dance.bpm : 112;
+    const beat = t * bpm / 60, b = beat % 1, bar = beat % 4, sway = Math.sin(beat * Math.PI), hit = Math.pow(Math.abs(Math.cos(beat * Math.PI)), 3);   // hit: 1 on the beat
+    const ease = x => x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+    const dd = { body: 0, dx: 0, armF: 0, armB: 0, legF: 0, legB: 0, head: 0 };
+    let jump = 0, eye = (t % 3.1) > 3 ? .1 : 1, cheer = 1, turns = true;
+    switch (st.name) {
+      case 'rock':   // air guitar: one hand on the neck, the other strumming; the hips shake and a leg wiggles
+        dd.body = Math.sin(beat * 2 * Math.PI) * 5; dd.legF = Math.sin(beat * 2 * Math.PI) * 16; dd.legB = -Math.sin(beat * 2 * Math.PI) * 6;
+        dd.armB = -62 + sway * 6; dd.armF = -26 + Math.sin(beat * 4 * Math.PI) * 12; dd.head = hit * 7 - 3; jump = hit * 3;
+        break;
+      case 'metal':   // headbanging, hard on every beat, with the horns up
+        dd.head = -22 + hit * 50; dd.body = hit * 8; dd.armB = -80 + hit * 18; dd.armF = 30 - hit * 40; dd.legF = -12; dd.legB = 12;
+        turns = false;
+        break;
+      case 'emo': {   // slow and moody: head down, eyes half shut, a small sway and shuffle
+        const s2 = Math.sin(beat * Math.PI / 2);
+        cheer = 0; eye = Math.min(eye, .45); turns = false;
+        dd.head = 14 + sway * 3; dd.body = s2 * 4; dd.dx = s2 * 6; dd.armF = 12 + s2 * 6; dd.armB = 14 - s2 * 6;
+        dd.legF = -Math.max(0, sway) * 8; dd.legB = -Math.max(0, -sway) * 8;
+        break;
+      }
+      case 'punk':   // pogo: straight up and down, arms flailing
+        jump = Math.abs(sway) * 30; dd.armF = Math.sin(beat * 3.1) * 55; dd.armB = Math.cos(beat * 2.6) * 60 - 20;
+        dd.head = Math.sin(beat * 2.3) * 12; dd.body = Math.sin(beat * 1.7) * 7; dd.legF = -6; dd.legB = 6;
+        break;
+      case 'hiphop':   // bounce and step side to side; on the last beat of every other bar, a dab
+        if (Math.floor(beat / 4) % 2 === 1 && bar > 3) { const e = ease(Math.min(1, (bar - 3) / .25)); dd.head = 22 * e; dd.armF = 85 * e; dd.armB = -70 * e; dd.body = 6 * e; }
+        else { jump = hit * 6; dd.dx = sway * 12; dd.body = sway * 4; dd.armF = -30 + hit * 22; dd.armB = -26 + hit * 22; dd.head = hit * 8 - 2; dd.legF = sway * 8; dd.legB = -sway * 8; }
+        break;
+      case 'hippie': {   // a slow peace sway, arms up and waving, blissful
+        const s2 = Math.sin(beat * Math.PI / 2);
+        eye = Math.min(eye, .5); dd.body = s2 * 10; dd.dx = s2 * 12; dd.head = -s2 * 8 - 4;
+        dd.armB = -70 + sway * 22; dd.armF = 50 + Math.sin(beat * Math.PI + 1) * 22; jump = hit * 2;
+        break;
+      }
+      case 'office': {   // the sprinkler, in jerks: one arm out front, a hand behind the head, turning step by step
+        const q = Math.floor(beat * 2) / 2;
+        dd.armB = -45 + (q * 2 % 2) * 6; dd.armF = 95; dd.body = -8 + (q % 4) * 4.5; dd.head = -dd.body * .5; dd.legF = (Math.floor(beat) % 2) * -10;
+        break;
+      }
+      case 'surfer': {   // riding a wave: wide stance, arms out for balance, wobbling
+        const s2 = Math.sin(beat * Math.PI / 2);
+        dd.legF = -22; dd.legB = 22; dd.armF = -55 + s2 * 15; dd.armB = 35 - s2 * 15; dd.body = s2 * 12; dd.dx = s2 * 16; dd.head = -s2 * 6;
+        jump = Math.max(0, s2) * 6;
+        break;
+      }
+      case 'cowboy':   // line dance: heel-toe with one foot then the other, swinging a lasso
+        dd.legF = bar < 2 ? -Math.max(0, Math.sin(bar * Math.PI)) * 32 : 0; dd.legB = bar >= 2 ? -Math.max(0, Math.sin((bar - 2) * Math.PI)) * 32 : 0;
+        dd.armB = -100 + Math.sin(beat * 2 * Math.PI) * 28; dd.armF = 18; dd.dx = Math.sin(beat * Math.PI / 4) * 10; dd.head = hit * 5; jump = hit * 4;
+        break;
+      case 'disco': {   // the point: the arm goes up on one beat and down across on the next, hips swaying
+        const up = Math.floor(beat) % 2 === 0, e = ease(Math.min(1, b / .3)), from = up ? 40 : -112, to = up ? -112 : 40;
+        dd.armB = from + (to - from) * e; dd.armF = -12; dd.body = sway * 7; dd.dx = sway * 10; dd.head = up ? -10 * e : -10 + 16 * e; jump = hit * 3;
+        break;
+      }
+      case 'kpop': {   // crisp choreography: a new pose snapped to on every beat; every 8 beats, a finger heart
+        const P = [[-40, -60, 0, 0, 6, 0], [60, 20, -20, 0, -4, 8], [-70, -90, 0, -20, 8, 0], [20, -40, 10, -10, -6, -8]];
+        const i = Math.floor(beat) % 4, cur = P[i], prev = P[(i + 3) % 4], e = ease(Math.min(1, b / .22));
+        [dd.armF, dd.armB, dd.legF, dd.legB, dd.head, dd.body] = cur.map((v, k) => prev[k] + (v - prev[k]) * e);
+        if (beat % 8 >= 7) { dd.armF = -40; dd.armB = -70; dd.head = 12; dd.body = 0; dd.legF = 0; dd.legB = 0; }
+        jump = hit * 5;
+        break;
+      }
+      case 'sporty':   // jumping jacks, and a fist pump at the end of every other bar
+        if (Math.floor(beat / 4) % 2 === 1 && bar > 3) { dd.armB = -110; dd.armF = -30; jump = hit * 22; dd.head = -10; }
+        else { const open = Math.abs(sway); jump = open * 14; dd.legF = -open * 22; dd.legB = open * 22; dd.armB = -open * 100; dd.armF = open * 90; }
+        break;
+    }
+    const o = { run: 0, tired: 0, ph: 0, pant: 0, drop: 1, eye: eye, cheer: cheer, wave: 0, jump: jump, d: dd };
+    const turn = turns && Math.floor(beat / 8) % 2 ? -1 : 1, into = turns ? (beat % 8) / .35 : 1, flip = turn * Math.max(.06, Math.min(1, into));   // a quick turn round
+    const sc = Math.min(w / BOX.w, h / BOX.h) * .92;
+    c.save();
+    c.translate(w / 2, h - (h - BOX.h * sc) / 2); c.scale(sc * flip, sc); c.translate(-MID_X, -(BOX.y + BOX.h));
+    draw(c, o, L);
+    c.restore();
+  }
+  // a look's dance: its tempo, name, symbols and light colour
+  const danceStyle = look => { const st = LOOKS[look % LOOKS.length].style || STYLES[0]; return st.dance || { bpm: 112, label: '', fx: ['♪', '♫'], tint: '95,242,166' }; };
+  return { frame: frame, warm: warm, warming: () => queue.length, made: () => cache.size, speedLines: speedLines, dance: dance, danceStyle: danceStyle, COUNT: COUNT, LOOKS: LOOKS, STYLES: STYLES,
+    addLooks: addLooks, addPoses: addPoses, draw: draw, kit: { BOX: BOX, GROUND_Y: GROUND_Y, MID_X: MID_X, INK: INK, SKIN: SKIN, path: path, grad: grad, rot: rot, fill: fill, line: line, oval: oval, SH: SH },
+    ASPECT: BOX.w / BOX.h, GROUND: (GROUND_Y - BOX.y) / BOX.h, MID: (MID_X - BOX.x) / BOX.w, NOSE: (458 - BOX.x) / BOX.w,
+    HEIGHT: (GROUND_Y - 46) / BOX.h };   // HEIGHT: how much of the frame the turtle itself fills, top to toe
+})();
+</script>

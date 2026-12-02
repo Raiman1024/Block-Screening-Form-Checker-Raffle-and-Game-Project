@@ -1,0 +1,2478 @@
+<!-- The turtle race: opened with the "Turtle race" button on the admin dashboard (included with include_('Race')).
+     The guests are the turtles. A race lasts 20 seconds and the turtle furthest behind when the time is up wins.
+     Every turtle moves by the same rules (plodding, spurts and naps; the ones at the back are pushed a little and the
+     ones in front held back, so the last place keeps changing until the end), so every guest has the same chance.
+     Every turtle carries its guest's name: in lanes while they fit (tens of guests), as a crowd beyond that (hundreds).
+     The turtles are Marvel heroes (RaceHeroes file: each moves and stops in its own way, by the same fair rules); an
+     admin can choose a guest's hero in the guest list, the others get one at random. The field is empty until Start;
+     then the start sound plays (RaceSound) while the heroes make their entrances, and they start on "Avengers… Assemble!" as its music begins. Confetti celebrates the winner. A cheering squad in a stand above the track (character pictures from the
+     RaceCheer file, or our own drawn chibi heroes) can be switched on with SQUAD; it is off. The dashboard keeps working underneath while the race is open. -->
+<style>
+  body.racing{overflow:hidden}
+  .race{--doom:#5ccb5f;--doom-hi:#dcf3a8;--steel:#aab5bb;--steel-hi:#e3eaed;   /* Avengers: Doomsday: the stained glass greens and the logo's steel */
+    position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;gap:10px;padding:10px 18px 12px;overflow:auto;
+    background:
+      radial-gradient(110% 65% at 50% 0%, rgba(92,203,95,.2) 0%, rgba(50,80,30,.12) 40%, transparent 70%),
+      linear-gradient(180deg,#0b120a 0%,#060a06 45%,#020403 100%)}
+  .race .kicker{color:var(--doom)}
+  .race .rc-top{display:none}   /* the race screen is just the bar and the field (the clock, Full screen and Close are in the bar) */
+  .race .rc-acts{display:flex;align-items:center;gap:8px 14px;margin-left:auto;flex-wrap:nowrap}
+  .race .rc-bar #rcWho{max-width:220px}
+  .race .rc-bar .rc-count{min-width:150px}
+  .race .rc-bar .rc-clock{min-width:96px;margin-left:4px;line-height:1}
+  .race .rc-bar .rc-clock strong{font-size:clamp(26px,2.3vw,40px)}
+  .race .rc-bar .rc-clock small{font-size:10px;letter-spacing:.28em}
+  .race .rc-top img{width:96px;height:auto;filter:drop-shadow(0 6px 20px rgba(0,0,0,.45))}
+  .race .rc-title{flex:1;min-width:0}
+  .race .rc-title .kicker{margin:0 0 4px}
+  .race h2{margin:0;font-family:Anton,Oswald,sans-serif;font-weight:400;font-size:clamp(22px,2.4vw,38px);line-height:1;letter-spacing:.03em;text-transform:uppercase;color:var(--steel-hi);text-shadow:0 0 26px rgba(92,203,95,.28)}
+  .race .rc-clock{min-width:130px;text-align:right;font-family:Oswald,sans-serif}
+  .race .rc-clock strong{display:block;font-family:Anton,sans-serif;font-weight:400;font-size:clamp(30px,3.2vw,50px);line-height:1;color:var(--doom-hi);font-variant-numeric:tabular-nums;text-shadow:0 0 22px rgba(92,203,95,.45)}
+  .race .rc-clock small{font-size:12px;letter-spacing:.32em;text-transform:uppercase;color:var(--muted)}
+  .race .rc-clock.end strong{color:var(--bad)}
+  .race .rc-top .ghost{flex:none}
+  .race .rc-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:7px 12px;border-radius:14px;border:1px solid rgba(92,203,95,.16);background:rgba(4,10,7,.72)}
+  .race .rc-bar label{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--muted);cursor:pointer}
+  .race .rc-bar select.in{flex:none;width:auto;padding:8px 10px}
+  .race .rc-bar input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--doom)}
+  .race .rc-count{flex:1 1 0;min-width:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}   /* shortens rather than pushing Start to a 2nd line */
+  .race .rc-count b{font-family:Oswald,sans-serif;font-size:19px;font-weight:600;color:var(--doom-hi)}
+  .race .rc-bar .sp{display:none}
+  .race button.go{width:auto;padding:10px 24px;color:#060d05;box-shadow:0 0 18px rgba(92,203,95,.25);
+    background:linear-gradient(180deg,#eef4f6 0%,#aab5bb 48%,#7c878d 52%,#cdd6da 100%)}   /* brushed steel */
+  .race button.ghost{border-color:rgba(220,243,168,.32);background:rgba(4,12,8,.6)}
+  .race button.ghost:hover{border-color:var(--doom)}
+  .race .rc-main{flex:1;display:flex;min-height:0}   /* the track takes the full width; the results pop up over it */
+  .race .rc-field{flex:1;position:relative;min-height:360px;border-radius:20px;overflow:hidden;border:1px solid rgba(220,243,168,.26);background:#050905}
+  .race .rc-field > canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .race .rc-field.space{background:#020403}
+  .race .rc-msg{position:absolute;inset:0;display:grid;place-items:center;padding:20px;text-align:center;pointer-events:none;
+    font-family:Anton,Oswald,sans-serif;font-size:clamp(70px,13vw,220px);line-height:1;letter-spacing:.04em;color:#fff;text-shadow:0 6px 34px rgba(0,0,0,.7)}
+  .race .rc-msg.small{font-size:clamp(30px,4.6vw,72px);text-transform:uppercase}
+  /* "Avengers…" and "Assemble!" in the Avengers: Doomsday lettering: Saira, extra wide and black (the closest free match,
+     as on the e-ticket), widely spaced, in green-tinted metal with a dark edge and a green glow */
+  .race .rc-msg.doom{text-shadow:none;font-size:clamp(46px,8.4vw,150px)}
+  .race .rc-msg.doom.small{font-size:clamp(28px,5vw,92px)}
+  .race .rc-msg.doom span{font-family:Saira,"Arial Black",sans-serif;font-stretch:125%;font-weight:800;text-transform:uppercase;letter-spacing:.14em;padding:0 .08em;
+    background:linear-gradient(180deg,#f6fcf2 0%,#cfdcc9 36%,#7f9c84 50%,#dcefd4 62%,#a4dc9c 82%,#5fae5c 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
+    -webkit-text-stroke:1px rgba(8,26,12,.55);filter:drop-shadow(0 4px 0 rgba(3,12,5,.9)) drop-shadow(0 0 28px rgba(92,203,95,.5))}
+  /* the results pop up over the whole race screen when the race is done: the winner on a big glass card in the middle,
+     on the Avengers logo backdrop (DoomArt). The Winners button shows the slowest five and the winners list there. */
+  .race .rc-win{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;
+    padding:clamp(14px,3vh,40px) clamp(14px,6vw,120px);animation:rcFade .35s ease;
+    background:radial-gradient(ellipse at center,rgba(1,4,2,.5),rgba(1,4,2,.12) 75%),var(--doom-art,none) center/cover no-repeat,#020503}
+  .race .rc-pop{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:stretch;
+    width:min(980px,100%);max-height:100%;overflow:auto;padding:clamp(18px,2.4vw,40px);border-radius:26px;border:1px solid rgba(220,245,180,.24);
+    background:linear-gradient(150deg,rgba(255,255,255,.1),rgba(255,255,255,.03) 42%,rgba(92,203,95,.06)),rgba(4,10,5,.4);
+    -webkit-backdrop-filter:blur(22px) saturate(140%);backdrop-filter:blur(22px) saturate(140%);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 0 0 6px rgba(92,203,95,.06),0 0 70px rgba(92,203,95,.14),0 30px 80px rgba(0,0,0,.55);
+    animation:rcPop .55s cubic-bezier(.2,1.4,.4,1)}
+  @keyframes rcPop{from{transform:scale(.7);opacity:0}}
+  @keyframes rcFade{from{opacity:0}}
+  .race .rc-winner{align-self:center;text-align:center;padding:10px 0}
+  .race .rc-dance{display:block;height:clamp(140px,34vh,420px);width:auto;max-width:100%;aspect-ratio:3/2.2;margin:0 auto 6px}   /* the winner dancing */
+  .race .rc-win:not(.lists) .rc-side{display:none}   /* after a race: just the winner (the lists are behind the Winners button) */
+  .race .rc-win.lists .rc-winner{display:none}   /* opened with the Winners button: just the lists */
+  .race .rc-win.lists .rc-pop{width:min(560px,100%)}
+  .race .rc-pop .rc-box.wins{max-height:min(380px,42vh)}
+  /* a question in our own pop-up (removing winners): glass in the middle, over everything, the rest dimmed */
+  .race .rc-ask{position:absolute;inset:0;z-index:30;display:grid;place-items:center;padding:20px;background:rgba(1,4,2,.55);
+    -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:rcFade .2s ease}
+  .race .rc-ask[hidden]{display:none}
+  .race .rc-ask-box{width:min(460px,100%);padding:28px 28px 24px;border-radius:22px;border:1px solid rgba(220,245,180,.24);text-align:center;
+    background:linear-gradient(150deg,rgba(255,255,255,.1),rgba(255,255,255,.03) 42%,rgba(92,203,95,.06)),rgba(4,10,5,.75);
+    -webkit-backdrop-filter:blur(22px) saturate(140%);backdrop-filter:blur(22px) saturate(140%);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 0 0 6px rgba(92,203,95,.06),0 0 60px rgba(92,203,95,.12),0 30px 80px rgba(0,0,0,.6);animation:rcPop .4s cubic-bezier(.2,1.4,.4,1)}
+  .race .rc-ask-box h3{margin:0 0 12px;font-family:Oswald,sans-serif;font-weight:500;font-size:21px;letter-spacing:.14em;text-transform:uppercase;color:var(--doom-hi)}
+  .race .rc-ask-box p{margin:0 0 24px;font-size:15.5px;line-height:1.55;color:var(--ink)}
+  .race .rc-ask-box p b{color:#fff}
+  .race .rc-ask-box .acts{display:flex;justify-content:center;gap:12px}
+  .race .rc-ask-box button{min-width:128px}
+  .race .rc-ask-box button.danger{background:linear-gradient(180deg,#ffc2b4 0%,#ef6a52 46%,#c23a25 54%,#e0503a 100%);color:#fff;box-shadow:0 0 18px rgba(239,106,82,.3);text-shadow:0 1px 0 rgba(0,0,0,.3)}
+  /* the Filter button lights up while a filter is on */
+  .race button.rc-filt.on{border-color:var(--doom);color:var(--doom-hi);box-shadow:0 0 16px rgba(92,203,95,.32)}
+  /* the filter window: glass in the middle, over the race screen */
+  .race .rc-flt{position:absolute;inset:0;z-index:25;display:grid;place-items:center;padding:clamp(10px,3vh,36px) 16px;background:rgba(1,4,2,.55);
+    -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:rcFade .2s ease}
+  .race .rc-flt[hidden]{display:none}
+  .race .rc-flt-box{position:relative;display:flex;flex-direction:column;gap:16px;width:min(780px,100%);max-height:100%;min-height:0;padding:24px 26px 20px;border-radius:22px;
+    border:1px solid rgba(220,245,180,.24);background:linear-gradient(150deg,rgba(255,255,255,.1),rgba(255,255,255,.03) 42%,rgba(92,203,95,.06)),rgba(4,10,5,.8);
+    -webkit-backdrop-filter:blur(22px) saturate(140%);backdrop-filter:blur(22px) saturate(140%);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 0 0 6px rgba(92,203,95,.06),0 0 60px rgba(92,203,95,.12),0 30px 80px rgba(0,0,0,.6);animation:rcPop .4s cubic-bezier(.2,1.4,.4,1)}
+  .race .rc-flt-box h3{margin:0;font-family:Oswald,sans-serif;font-weight:500;font-size:21px;letter-spacing:.14em;text-transform:uppercase;color:var(--doom-hi)}
+  .race .rc-flt-box h4{margin:0;font-family:Oswald,sans-serif;font-weight:500;font-size:13px;letter-spacing:.3em;text-transform:uppercase;color:var(--muted)}
+  .race .rc-flt-top{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;padding-right:34px}
+  .race .rc-flt-top label{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--muted);cursor:pointer}
+  .race .rc-flt-top input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--doom)}
+  .race .rc-flt-sec{display:flex;flex-direction:column;gap:10px;min-height:0}
+  .race .rc-flt-sec.grow{flex:1}
+  .race .rc-flt-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
+  .race .rc-flt-head .sp{flex:1}
+  .race .rc-flt-note{margin:0;font-size:13px;line-height:1.45;color:var(--muted)}
+  .race .rc-chips{display:flex;flex-wrap:wrap;gap:8px;max-height:132px;overflow:auto;padding:2px}
+  .race .rc-chip{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;cursor:pointer;font:600 13.5px Inter,sans-serif;
+    border:1px solid rgba(220,245,180,.18);background:rgba(255,255,255,.04);color:var(--muted);text-decoration:line-through;text-decoration-color:rgba(255,255,255,.35)}
+  .race .rc-chip small{font-size:12px;font-weight:500;opacity:.8}
+  .race .rc-chip[aria-pressed=true]{border-color:rgba(92,203,95,.6);background:rgba(92,203,95,.16);color:var(--doom-hi);text-decoration:none}
+  .race .rc-chip[aria-pressed=true]::before{content:'✓';font-weight:700;color:var(--doom)}
+  .race .rc-chip.none{opacity:.5}
+  .race .rc-seg{display:inline-flex;border:1px solid rgba(220,245,180,.2);border-radius:12px;overflow:hidden}
+  .race .rc-seg button{border:0;border-radius:0;background:none;padding:8px 14px;font:600 13.5px Inter,sans-serif;color:var(--muted);cursor:pointer}
+  .race .rc-seg button + button{border-left:1px solid rgba(220,245,180,.2)}
+  .race .rc-seg button[aria-pressed=true]{background:rgba(92,203,95,.18);color:var(--doom-hi)}
+  .race .rc-flt-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px}
+  .race .rc-flt-tools input.in{flex:1 1 220px;width:auto;padding:9px 12px;font-size:14.5px}
+  .race .rc-people{list-style:none;margin:0;padding:4px;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px;
+    flex:1;min-height:120px;max-height:min(340px,38vh);overflow:auto;border-radius:12px;border:1px solid rgba(220,245,180,.12);background:rgba(0,0,0,.18)}
+  .race .rc-people label{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:10px;background:var(--field);cursor:pointer;min-width:0}
+  .race .rc-people label:hover{background:rgba(92,203,95,.1)}
+  .race .rc-people input{flex:none;width:17px;height:17px;margin:0;accent-color:var(--doom)}
+  .race .rc-people span{min-width:0;display:flex;flex-direction:column}
+  .race .rc-people b{font-size:14px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .race .rc-people small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .race .rc-people small i{font-style:normal;color:var(--doom-hi)}
+  .race .rc-people input:not(:checked) + span b{color:var(--muted);text-decoration:line-through}
+  .race .rc-people li.rc-none{grid-column:1/-1;padding:14px;color:var(--muted);font-size:14px}
+  .race .rc-flt-foot{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px}
+  .race .rc-flt-foot .rc-count{flex:1 1 220px;font-size:14.5px;white-space:normal}
+  .race .rc-flt-foot button.go{min-width:128px}
+  @media (max-height:700px){ .race .rc-flt-box{gap:10px;padding:16px 18px 14px} .race .rc-chips{max-height:84px} }
+  .race .rc-x{position:absolute;top:10px;right:12px;z-index:1;border:0;background:none;padding:6px 10px;font-size:22px;line-height:1;color:var(--muted)}
+  .race .rc-x:hover{color:var(--doom-hi)}
+  .race .rc-win .kicker{font-size:clamp(15px,1.3vw,21px)}
+  .race .rc-win .who{margin:12px 0 8px;font-family:Anton,Oswald,sans-serif;font-size:clamp(40px,5.8vw,116px);line-height:1.05;text-transform:uppercase;color:var(--doom-hi);text-shadow:0 0 28px rgba(92,203,95,.5);overflow-wrap:anywhere}
+  .race .rc-win .co{margin:0;font-size:clamp(16px,2vw,30px);letter-spacing:.1em;text-transform:uppercase;color:var(--ink)}
+  .race .rc-win .meta{margin:12px 0 0;font-size:clamp(14px,1.15vw,18px);color:var(--muted)}
+  .race .rc-win .acts{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;margin-top:26px}
+  .race .rc-win .rc-winner .acts button{font-size:clamp(13px,1.05vw,17px);padding:13px 30px}
+  .race .rc-side{display:flex;flex-direction:column;gap:14px;min-height:0}
+  .race .rc-box{border-radius:18px;border:1px solid rgba(92,203,95,.16);background:rgba(4,10,7,.72);padding:16px;overflow:auto}
+  .race .rc-box:not(.wins){flex:none}
+  .race .rc-box.wins{flex:1;min-height:150px}
+  .race .rc-box h3{margin:0 0 10px;font-family:Oswald,sans-serif;font-weight:500;font-size:13px;letter-spacing:.3em;text-transform:uppercase;color:var(--muted)}
+  .race .rc-head{display:flex;align-items:baseline;justify-content:space-between}
+  .race .rc-box ol{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+  .race .rc-box li{padding:8px 10px;border-radius:10px;background:var(--field);border-left:3px solid var(--line-strong);font-size:14.5px;font-weight:600;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .race .rc-box li small{display:block;margin-top:2px;font-size:12px;font-weight:500;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+  .race #rcSlow li:first-child:not(.rc-none){border-left-color:var(--doom);background:rgba(92,203,95,.14);color:var(--doom-hi)}
+  .race #rcWinners li{border-left-color:var(--doom);position:relative;padding-right:42px}
+  .race #rcWinners .rc-del{position:absolute;top:50%;right:6px;transform:translateY(-50%);border:0;background:none;padding:6px 9px;border-radius:8px;
+    font-size:15px;line-height:1;color:var(--muted);cursor:pointer}   /* removes this one winner */
+  .race #rcWinners .rc-del:hover{color:#ff9a8a;background:rgba(255,120,100,.14)}
+  .race #rcWinners .rc-del:disabled{opacity:.35;cursor:default}
+  .race .rc-box li.rc-none{padding:0;background:none;border:0;color:var(--muted);font-weight:500;white-space:normal}
+  .race .rc-hint{margin:0;font-size:12.5px;line-height:1.5;color:var(--muted)}
+  @media (max-height:820px){   /* a smaller laptop screen: all five of the slowest still fit */
+    .race{gap:10px;padding-top:12px}
+    .race .rc-hint{display:none}
+    .race .rc-box{padding:12px 14px}
+    .race .rc-box li{padding:6px 10px}
+  }
+  @media (max-width:900px){
+    .race{padding:14px}
+    .race .rc-top img{display:none}
+    .race .rc-win{justify-content:center}
+  }
+  /* the Doomsday glass look of the dashboard: the Avengers backdrop behind, frosted panels with a thin bright edge */
+  .race{background:linear-gradient(180deg,rgba(2,5,3,.35),rgba(2,5,3,.6)),var(--doom-art,none) 62% center/cover no-repeat,linear-gradient(180deg,#070d07 0%,#030603 55%,#010201 100%)}
+  .race .rc-bar,.race .rc-box{background:linear-gradient(150deg,rgba(255,255,255,.08),rgba(255,255,255,.02) 42%,rgba(92,203,95,.05)),rgba(4,10,5,.42);border-color:rgba(220,245,180,.18);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 14px 40px rgba(0,0,0,.4);-webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%)}
+  .race button.ghost{background:rgba(255,255,255,.05);border-color:rgba(220,245,180,.2);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  .race .rc-field{border-color:rgba(220,245,180,.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 18px 50px rgba(0,0,0,.45)}
+</style>
+
+<section class="race" id="race" hidden aria-label="Turtle race">
+  <header class="rc-top">
+    <img id="rcLogo" alt="Block Screening" hidden>
+    <div class="rc-title">
+      <p class="kicker">Block Screening</p>
+      <h2>Turtle race</h2>
+    </div>
+  </header>   <!-- (not shown: the race screen is just the bar and the field; the clock, Full screen and Close are in the bar) -->
+
+  <div class="rc-bar">
+    <label>Who races
+      <select class="in" id="rcWho">
+        <option value="in">Checked-in guests</option>
+        <option value="approved">Approved guests</option>
+        <option value="all">Everyone registered (not declined)</option>
+      </select>
+    </label>
+    <button class="ghost rc-filt" id="rcFilter" type="button" title="Leave out a company or some people, race only the ones you pick, or let earlier winners race again">Filter</button>
+    <label>Time
+      <select class="in" id="rcTime" title="How long a race lasts">
+        <option value="20">20 s</option>
+        <option value="30">30 s</option>
+        <option value="40">40 s</option>
+        <option value="50">50 s</option>
+        <option value="60">1 min</option>
+      </select>
+    </label>
+    <span class="rc-count" id="rcCount">Loading the guest list…</span>
+    <span class="sp"></span>
+    <div class="rc-acts">   <!-- (kept together on the right; on a narrower screen they move down as one row) -->
+      <button class="link" id="rcShowWinners" type="button">Winners</button>
+      <button class="link" id="rcSound" type="button">Sound: on</button>
+      <button class="ghost" id="rcReset" type="button" title="Back to the start: stops a race (no winner); the winners list stays">Reset</button>
+      <button class="ghost" id="rcFull" type="button" hidden>Full screen</button>
+      <button class="ghost" id="rcClose" type="button">Close</button>
+      <button class="go" id="rcStart" type="button" disabled>Start race</button>
+      <div class="rc-clock" id="rcClockBox"><strong id="rcClock">20.0</strong><small>seconds</small></div>
+    </div>
+  </div>
+
+  <div class="rc-main">
+    <div class="rc-field" id="rcField">
+      <canvas id="rcGL" hidden></canvas>
+      <canvas id="rcCanvas"></canvas>
+      <div class="rc-msg" id="rcMsg" hidden></div>
+    </div>
+  </div>
+
+  <!-- the results: pop up over the whole race screen when the race is done (and with the Winners button) -->
+  <div class="rc-win" id="rcWin" hidden>
+    <div class="rc-pop" role="dialog" aria-label="Race results">
+      <button class="rc-x" id="rcResClose" type="button" aria-label="Close">✕</button>
+      <div class="rc-winner">
+        <canvas class="rc-dance" id="rcDance" aria-label="The winner dancing"></canvas>
+        <p class="who" id="rcWinName"></p>
+        <p class="co" id="rcWinCo"></p>
+        <p class="meta" id="rcWinMeta"></p>
+        <div class="acts">
+          <button class="go" id="rcAgain" type="button">Race again</button>
+          <button class="ghost" id="rcBack" type="button">Back to the dashboard</button>
+        </div>
+      </div>
+      <aside class="rc-side">
+        <div class="rc-box"><h3>Slowest five</h3><ol id="rcSlow"></ol></div>
+        <div class="rc-box wins"><div class="rc-head"><h3>Winners</h3><button class="link" id="rcClear" type="button" hidden>Clear all</button></div><ol id="rcWinners"></ol></div>
+        <p class="rc-hint">Every turtle has the same chance.
+          Winners are kept on this laptop, also after a refresh.</p>
+      </aside>
+    </div>
+  </div>
+  <!-- a question in our own pop-up (removing winners), over everything -->
+  <div class="rc-ask" id="rcAsk" hidden>
+    <div class="rc-ask-box" role="alertdialog" aria-modal="true" aria-labelledby="rcAskTitle" aria-describedby="rcAskText">
+      <h3 id="rcAskTitle"></h3>
+      <p id="rcAskText"></p>
+      <div class="acts"><button class="ghost" id="rcAskNo" type="button">Cancel</button><button class="go danger" id="rcAskYes" type="button">OK</button></div>
+    </div>
+  </div>
+  <!-- the filter window (Filter button): which companies and which guests race; applied when it closes -->
+  <div class="rc-flt" id="rcFlt" hidden>
+    <div class="rc-flt-box" role="dialog" aria-modal="true" aria-labelledby="rcFltTitle">
+      <button class="rc-x" id="rcFltX" type="button" aria-label="Close">✕</button>
+      <div class="rc-flt-top">
+        <h3 id="rcFltTitle">Who races</h3>
+        <label>From
+          <select class="in" id="rcFltWho">
+            <option value="in">Checked-in guests</option>
+            <option value="approved">Approved guests</option>
+            <option value="all">Everyone registered (not declined)</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="rcSkip" checked> Skip earlier winners</label>
+      </div>
+      <div class="rc-flt-sec">
+        <div class="rc-flt-head"><h4>Companies</h4><span class="sp"></span>
+          <button class="link" id="rcFltCoAll" type="button">Tick all</button><button class="link" id="rcFltCoNone" type="button">Untick all</button></div>
+        <div class="rc-chips" id="rcFltCos"></div>
+        <p class="rc-flt-note">Untick a company to leave all of its guests out (for example our own staff).</p>
+      </div>
+      <div class="rc-flt-sec grow">
+        <div class="rc-flt-head"><h4>Guests</h4><span class="sp"></span>
+          <div class="rc-seg" id="rcFltMode">
+            <button type="button" data-mode="all" aria-pressed="true">Everyone, except the unticked</button>
+            <button type="button" data-mode="only" aria-pressed="false">Only the ones I tick</button>
+          </div>
+        </div>
+        <p class="rc-flt-note" id="rcFltModeNote"></p>
+        <div class="rc-flt-tools">
+          <input class="in" id="rcFltFind" type="search" placeholder="Find a name or company…" autocomplete="off">
+          <button class="link" id="rcFltTick" type="button">Tick all shown</button><button class="link" id="rcFltUntick" type="button">Untick all shown</button>
+        </div>
+        <ul class="rc-people" id="rcFltList"></ul>
+      </div>
+      <div class="rc-flt-foot">
+        <span class="rc-count" id="rcFltCount"></span>
+        <button class="ghost" id="rcFltClear" type="button">Clear filter</button>
+        <button class="go" id="rcFltDone" type="button">Done</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const HZ = 60, TIMES = [20, 30, 40, 50, 60];   // a race is worked out 60 times a second; how long it can be (seconds)
+  let SECONDS = 20, STEPS = SECONDS * HZ;   // this race's length (the Time choice, kept on this laptop)
+  function setSeconds(s){ SECONDS = TIMES.indexOf(s) >= 0 ? s : 20; STEPS = SECONDS * HZ; }
+  try { setSeconds(Number(localStorage.getItem('bs-race-seconds')) || 20); } catch (e) {}
+  const LANE_MIN = 13, LANES_UP_TO = 80;   // each turtle gets its own lane while lanes can be 13 px high; more race as a crowd
+  const SQUAD = false;     // the cheering squad in a stand above the track: switched off (true brings it back)
+  const LABELS = 5;         // the slowest few: listed beside the field, and named in big letters in a crowd
+  const SURGE = 2 * HZ, SETTLED = 3 * HZ;   // a crowd waits behind the start line and surges onto it in the first 2 s;
+                                            // who is slowest is shown from 3 s on
+  const SAVED = 'bs-race-winners';
+  // How the turtles move (tuned with test races: the leaders end near the finish line, and the last place still
+  // changes a few times in the final 3 seconds, whether 5 or 1,000 turtles race).
+  const SPEED = .046, PULL = .06, SPREAD = .06;   // (PULL: how hard the pack is held together; low: front, middle and back spread out)
+  const STRIDE = 110;  // leg movements per race unit: about 3 steps (1.5 strides) a second at normal pace
+  const SHELLS = ['#605b32', '#3f6e3c', '#624a30', '#3d625c', '#706a3a', '#4f612e', '#5a4734', '#55634b', '#6a4f2a', '#5a6040', '#4a7058', '#3f5f34'];   // the runner's twelve looks and styles (RaceRunner file)
+  // The cheering squad in the stand above the track: our own chibi superheroes (original designs with a star emblem),
+  // in the Doomsday colours: gunmetal, steel and deep green with emerald.
+  const HEROES = [
+    { suit: '#2b3338', legs: '#1a1f22', cape: '#1f7a45', trim: '#aab5bb', mask: '#2fe08a', hair: '#2a1a10', mark: 'star', pom: '#2fe08a' },
+    { suit: '#1f7a45', legs: '#14512e', cape: '#0b0f0d', trim: '#e3eaed', mask: '#0b0f0d', hair: '#151515', mark: 'bolt', flag: '#2fe08a', helm: true },
+    { suit: '#aab5bb', legs: '#6d787e', cape: '#1f7a45', trim: '#2fe08a', mask: '#14512e', hair: '#5b3a1e', mark: 'star', flag: '#1f7a45' },
+    { suit: '#0e1411', legs: '#060908', cape: '#2fe08a', trim: '#2fe08a', mask: '#2fe08a', hair: '#262626', mark: 'bolt', pom: '#2fe08a', helm: true },
+    { suit: '#2fa868', legs: '#1d6b44', cape: '#aab5bb', trim: '#e3eaed', mask: '#0e1411', hair: '#a0522d', mark: 'star', pom: '#e3eaed' },
+    { suit: '#e3eaed', legs: '#aab5bb', cape: '#1f7a45', trim: '#1f7a45', mask: '#1f7a45', hair: '#e8c25f', mark: 'bolt', flag: '#2fe08a', helm: true },
+    { suit: '#3a4a52', legs: '#232c31', cape: '#2fe08a', trim: '#9ff5c8', mask: '#0e1411', hair: '#151515', mark: 'star', pom: '#2fe08a' },
+    { suit: '#14512e', legs: '#0b2e1a', cape: '#aab5bb', trim: '#aab5bb', mask: '#aab5bb', hair: '#3a2416', mark: 'bolt', flag: '#e3eaed' },
+    { suit: '#5f7f86', legs: '#3d5257', cape: '#0e1411', trim: '#2fe08a', mask: '#0e1411', hair: '#5b3a1e', mark: 'star', flag: '#2fe08a', helm: true },
+    { suit: '#1fd17a', legs: '#14894f', cape: '#2b3338', trim: '#e3eaed', mask: '#2b3338', hair: '#151515', mark: 'bolt', pom: '#e3eaed' }
+  ];
+  const EYES = ['#6b4423', '#2f6fb3', '#3b7a3a', '#6a3fa0', '#8a5a2b'];
+  const SKINS = ['#f1c27d', '#c68642', '#e0ac69', '#8d5524', '#ffdbac'];
+  const CHEERS = {
+    idle: ['Who will be slowest?', 'Ready, turtles?', 'Slow and steady!', 'Go turtles!'],
+    race: ['Go slow!', 'Take a nap!', 'Slower!', 'No rush!', 'Easy does it!', 'Shell yeah!', 'Stay back!', 'Nap time!'],
+    end: ['SLOWER!!', 'Don’t move!', 'Almost over!', 'Hold it!'],
+    done: ['WINNER!', 'Slowest ever!', 'Woohoo!', 'Champion!'],
+    named: ['Stay slow, %!', 'Keep napping, %!', 'Go slow, %!'],
+    won: ['Congrats, %!', 'Well napped, %!']
+  };
+  const STRIPE = 512;   // the floor pattern (8 x 8 tiles of 64 px) repeats every this many px
+  const CONFETTI = ['#5ccb5f', '#dcf3a8', '#899e3d', '#e3eaed', '#aab5bb', '#ffffff', '#38b846'];   // the stained glass greens and steel
+  // character pictures for the squad (RaceCheer file); when there are none, the drawn heroes cheer instead
+  const PICS = (window.RACE_CHEERERS || []).map(src => { const im = new Image(); im.src = src; return im; });
+
+  let source = null;       // gives the guests from the dashboard's list (null while it is still loading)
+  let turtles = [], byPrio = [], lineKey = '', winner = null, phase = 'idle';   // idle → count (3-2-1) → race → reveal → done
+  let run = 0, steps = 0, acc = 0, listedAt = 0, idleTimer = null;
+  let geo = null, sprites = null, track = null, tile = null, sheen = null, pen = null, fin = null, floor = null, ac = null, soundOn = true;
+  let looping = false, lastFrame = 0, anim = 0, shouts = [], nextShout = 0, confetti = [], labelled = 0;
+  // The course is longer than the screen: the view shows VIEW of it (in race units, where a turtle at normal pace
+  // covers .046 a second) and follows the turtles. cam: where the left edge of the view is; goal: the finish line
+  // (none until a race starts).
+  const VIEW = .55, AIM = .64;   // AIM: the turtles still racing are kept about 64% of the way across the view
+  let cam = 0, goal = Infinity;
+  let space = false, side3D = false, flat = false, viewTried = false;   // flat: the side 2D view   // the space view (3D, Race3D file) is showing
+
+  // Fair random numbers (the browser's crypto generator).
+  const pool = new Uint32Array(256); let used = pool.length;
+  function rnd(){
+    if (!window.crypto || !crypto.getRandomValues) return Math.random();
+    if (used >= pool.length) { crypto.getRandomValues(pool); used = 0; }
+    return pool[used++] / 4294967296;
+  }
+  const pick = list => list[Math.floor(rnd() * list.length)];
+  function shuffle(a){ for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+  function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  /* ---------- who races ---------- */
+
+  function winners(){ try { return JSON.parse(localStorage.getItem(SAVED)) || []; } catch (e) { return []; } }
+  function saveWinners(list){ try { localStorage.setItem(SAVED, JSON.stringify(list)); } catch (e) {} }
+  const keyOf = g => g.ref || String(g.name).toLowerCase();
+
+  // The filter (Filter button), kept on this laptop like the winners: companies left out, and either everyone but the
+  // guests unticked (mode 'all': new arrivals join) or only the guests ticked (mode 'only': nobody else, not even new
+  // arrivals). Guests by keyOf; companies by their name without spaces, dots or a closing "Inc"/"Corp", so "ACME 1
+  // INC" and "Acme 1 Inc." are one company.
+  const FILTER = 'bs-race-filter';
+  const noFilter = () => ({ co: new Set(), mode: 'all', out: new Set(), pick: new Set() });
+  function loadFilter(){
+    try { const o = JSON.parse(localStorage.getItem(FILTER)); if (o) return { co: new Set(o.co || []), mode: o.mode === 'only' ? 'only' : 'all', out: new Set(o.out || []), pick: new Set(o.pick || []) }; } catch (e) {}
+    return noFilter();
+  }
+  let flt = loadFilter();
+  function saveFilter(){ try { localStorage.setItem(FILTER, JSON.stringify({ co: [...flt.co], mode: flt.mode, out: [...flt.out], pick: [...flt.pick] })); } catch (e) {} }
+  const coKey = c => { const k = String(c || '').toLowerCase().replace(/[^a-z0-9]/g, ''); return k.replace(/(incorporated|inc|corporation|corp|ltd|limited)$/, '') || k; };
+  const filtering = f => f.co.size > 0 || f.mode === 'only' || f.out.size > 0;
+  const passes = (f, g) => !f.co.has(coKey(g.company)) && (f.mode === 'only' ? f.pick.has(keyOf(g)) : !f.out.has(keyOf(g)));
+  const inGroup = (g, who) => !g.declined && (who === 'in' ? g.in : who === 'approved' ? g.approved : true);
+
+  // The guests of the chosen group (never declined ones) that pass the filter, without earlier winners if that is
+  // ticked. (f, who: the filter window's, to count before it is applied.)
+  function entrants(f, who){
+    const all = source && source();
+    if (!all) return null;
+    f = f || flt; who = who || $('#rcWho').value;
+    const group = all.filter(g => inGroup(g, who)), kept = group.filter(g => passes(f, g));
+    const skip = $('#rcSkip').checked ? new Set(winners().map(w => w.key)) : new Set();
+    const list = kept.filter(g => !skip.has(keyOf(g)));
+    return { list: list, skipped: kept.length - list.length, filtered: group.length - kept.length, group: group.length };
+  }
+  // " · 3 filtered out · 1 earlier winner left out"
+  const leftOut = e => (e.filtered ? ' · ' + e.filtered.toLocaleString() + ' filtered out' : '') + (e.skipped ? ' · ' + e.skipped + ' earlier winner' + (e.skipped > 1 ? 's' : '') + ' left out' : '');
+
+  // "128 turtles in the race" under the buttons; Start only works with at least one turtle.
+  function showCount(){
+    const e = entrants(), c = $('#rcCount'), on = filtering(flt);
+    $('#rcFilter').classList.toggle('on', on); $('#rcFilter').textContent = on ? 'Filter: on' : 'Filter';
+    $('#rcStart').disabled = !e || !e.list.length || isRacing();
+    if (!e) { c.textContent = 'Loading the guest list…'; return null; }
+    const n = e.list.length;
+    if (!n) {
+      c.textContent = (e.group ? 'No turtles left' : { in: 'No checked-in guests yet', approved: 'No approved guests yet', all: 'No guests yet' }[$('#rcWho').value]) + leftOut(e) + '.';
+      return e;
+    }
+    c.replaceChildren(el('b', '', n.toLocaleString()), document.createTextNode(' turtle' + (n > 1 ? 's' : '') + ' in the race' + leftOut(e)));
+    return e;
+  }
+
+  // The filter window. Changes are tried out on a copy (draft), counted as they are made, and applied when the
+  // window closes (Done, ✕, Esc or a click outside): a new line-up then, once, not one for every tick.
+  let draft = null;
+  function openFilter(){
+    if (isRacing() || !(source && source())) return;
+    draft = { who: $('#rcWho').value, co: new Set(flt.co), mode: flt.mode, out: new Set(flt.out), pick: new Set(flt.pick) };
+    $('#rcFltWho').value = draft.who; $('#rcFltFind').value = '';
+    drawFilter();
+    $('#rcFlt').hidden = false; $('#rcFltDone').focus();
+  }
+  const filterKey = (who, f) => JSON.stringify([who, [...f.co].sort(), f.mode, [...f.out].sort(), [...f.pick].sort()]);
+  function closeFilter(){
+    if (!draft) return;
+    const d = draft, changed = filterKey(d.who, d) !== filterKey($('#rcWho').value, flt);
+    draft = null; $('#rcFlt').hidden = true;
+    if (!changed) return;
+    flt = { co: d.co, mode: d.mode, out: d.out, pick: d.pick }; saveFilter();
+    $('#rcWho').value = d.who;
+    anew();
+  }
+  // a company's name as most of its guests wrote it
+  const coName = c => c.k ? [...c.spell.entries()].sort((a, b) => b[1] - a[1])[0][0] : '(no company)';
+  function drawFilter(){
+    const d = draft, all = ((source && source()) || []).filter(g => !g.declined);
+    const cos = new Map();   // every company of the guests registered, with how many of them are in the group
+    all.forEach(g => {
+      const k = coKey(g.company), name = String(g.company || '').trim(), c = cos.get(k) || { k: k, n: 0, spell: new Map() };
+      c.spell.set(name, (c.spell.get(name) || 0) + 1);
+      if (inGroup(g, d.who)) c.n++;
+      cos.set(k, c);
+    });
+    const list = [...cos.values()].sort((a, b) => b.n - a.n || coName(a).localeCompare(coName(b)));
+    $('#rcFltCos').replaceChildren(...list.map(c => {
+      const b = el('button', 'rc-chip' + (c.n ? '' : ' none'), coName(c)); b.type = 'button'; b.dataset.k = c.k;
+      b.setAttribute('aria-pressed', String(!d.co.has(c.k))); b.appendChild(el('small', '', String(c.n)));
+      b.title = d.co.has(c.k) ? 'Left out: tap to let them race' : 'Racing: tap to leave this company out';
+      return b;
+    }));
+    drawPeople();
+  }
+  // the guests of the group whose company is ticked (and match the search), by name
+  function shownPeople(){
+    const d = draft, find = $('#rcFltFind').value.trim().toLowerCase();
+    return ((source && source()) || []).filter(g => inGroup(g, d.who) && !d.co.has(coKey(g.company)) &&
+      (!find || (g.name + ' ' + (g.company || '')).toLowerCase().includes(find))).sort((a, b) => a.name.localeCompare(b.name));
+  }
+  function drawPeople(){
+    const d = draft, people = shownPeople(), won = new Set(winners().map(w => w.key));
+    $('#rcFltMode').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === d.mode)));
+    $('#rcFltModeNote').textContent = d.mode === 'only'
+      ? 'Only the guests you tick race. Nobody else joins, not even guests who check in later.'
+      : 'Everyone races except the guests you untick. Guests who check in later join by themselves.';
+    const ul = $('#rcFltList');
+    if (!people.length) { ul.replaceChildren(el('li', 'rc-none', $('#rcFltFind').value.trim() ? 'No one matches.' : 'No guests here.')); showDraftCount(); return; }
+    ul.replaceChildren(...people.map(g => {
+      const k = keyOf(g), li = el('li'), lab = el('label'), box = el('input'), txt = el('span'), sub = el('small');
+      box.type = 'checkbox'; box.dataset.k = k; box.checked = d.mode === 'only' ? d.pick.has(k) : !d.out.has(k);
+      sub.textContent = [g.company, g.in ? 'checked in' : g.approved ? 'approved' : 'pending'].filter(Boolean).join(' · ');
+      if (won.has(k)) { sub.appendChild(document.createTextNode(' · ')); sub.appendChild(el('i', '', 'won before')); }
+      txt.append(el('b', '', g.name), sub); lab.append(box, txt); li.appendChild(lab);
+      return li;
+    }));
+    showDraftCount();
+  }
+  function showDraftCount(){
+    const e = entrants(draft, draft.who), c = $('#rcFltCount');
+    if (!e) return;
+    const n = e.list.length;
+    c.replaceChildren(el('b', '', n.toLocaleString()), document.createTextNode(' turtle' + (n === 1 ? '' : 's') + ' will race' + leftOut(e)));
+  }
+  // tick (on) or untick one guest in the draft
+  function tickGuest(k, on){
+    const d = draft;
+    if (d.mode === 'only') { if (on) d.pick.add(k); else d.pick.delete(k); }
+    else if (on) d.out.delete(k); else d.out.add(k);
+  }
+  $('#rcFilter').addEventListener('click', openFilter);
+  $('#rcFltDone').addEventListener('click', closeFilter);
+  $('#rcFltX').addEventListener('click', closeFilter);
+  $('#rcFlt').addEventListener('click', e => { if (e.target === $('#rcFlt')) closeFilter(); });   // (outside the panel)
+  $('#rcFltWho').addEventListener('change', () => { draft.who = $('#rcFltWho').value; drawFilter(); });
+  $('#rcFltCos').addEventListener('click', e => {
+    const b = e.target.closest('.rc-chip');
+    if (!b) return;
+    if (draft.co.has(b.dataset.k)) draft.co.delete(b.dataset.k); else draft.co.add(b.dataset.k);
+    drawFilter();
+  });
+  $('#rcFltCoAll').addEventListener('click', () => { draft.co.clear(); drawFilter(); });
+  $('#rcFltCoNone').addEventListener('click', () => { $('#rcFltCos').querySelectorAll('.rc-chip').forEach(b => draft.co.add(b.dataset.k)); drawFilter(); });
+  $('#rcFltMode').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.mode !== draft.mode) { draft.mode = b.dataset.mode; drawPeople(); } });
+  $('#rcFltFind').addEventListener('input', drawPeople);
+  $('#rcFltList').addEventListener('change', e => { if (e.target.dataset.k) { tickGuest(e.target.dataset.k, e.target.checked); showDraftCount(); } });
+  $('#rcFltTick').addEventListener('click', () => { shownPeople().forEach(g => tickGuest(keyOf(g), true)); drawPeople(); });
+  $('#rcFltUntick').addEventListener('click', () => { shownPeople().forEach(g => tickGuest(keyOf(g), false)); drawPeople(); });
+  $('#rcFltClear').addEventListener('click', () => { const w = draft.who; draft = noFilter(); draft.who = w; $('#rcFltFind').value = ''; drawFilter(); });
+
+  // Puts the turtles at the start line, in a new random order.
+  function lineUp(list){
+    const looks = heroes() ? shuffle([...Array(raceHeroes.COUNT).keys()].map(i => raceHeroes.BASE + i))   // the heroes (or the styles) spread out:
+                           : shuffle(SHELLS.map((_, i) => i));                                         // with 12 or more turtles every one is there
+    const keys = heroes() ? raceHeroes.HEROES.map(h => h.key) : [], chosen = g => keys.indexOf(g.hero);   // a hero the admin chose for the guest
+    turtles = shuffle(list.slice()).map((g, i) => ({ g: g, slot: i, x: 0, f: 0, left: 0, step: rnd() * 2, shell: chosen(g) >= 0 ? raceHeroes.BASE + chosen(g) : looks[i % looks.length],
+      back: rnd(),   // where it waits in the crowd behind the start line (only for the look: the race starts on the line for all)
+      prio: rnd() }));   // in a crowd, which names go first where there isn't room for all (fixed, so names don't flicker)
+    byPrio = turtles.slice().sort((a, b) => a.prio - b.prio);
+    winner = null; confetti = []; goal = Infinity;
+    layout();
+    if (geo) cam = geo.cam0;
+  }
+
+  // Before Start the field is empty (hero turtles); after Start each makes its entrance at its own moment (tu.enterAt,
+  // seconds after Start). introAt: seconds since its entrance began (null outside the countdown); shown: 0 .. 1.
+  let introT0 = 0;
+  function introAt(tu){ return phase === 'count' && introT0 ? (performance.now() - introT0) / 1000 - (tu.enterAt || 0) : null; }
+  function shown(tu){ if (!heroes()) return 1; if (phase === 'idle') return 0; const e = introAt(tu); return e == null ? 1 : Math.max(0, Math.min(1, e / .4)); }
+  // Hero turtles (when the RaceHeroes file is there and they're chosen), or the personalities
+  const heroes = () => !!window.raceHeroes;   // (without the RaceHeroes file: the plain turtles)
+
+  // Keeps the start line up to date with the guest list (it refreshes on the dashboard underneath).
+  function refresh(force){
+    if (isRacing()) return;
+    const e = showCount();
+    if (!e) return;
+    const key = e.list.map(g => keyOf(g) + ':' + (g.hero || '')).join('|');   // (a hero chosen meanwhile: a new line-up)
+    if (phase === 'idle' && (force || key !== lineKey)) { lineKey = key; lineUp(e.list); showSlow([]); }
+  }
+  const isRacing = () => phase === 'count' || phase === 'race' || phase === 'reveal';
+
+  /* ---------- the race ---------- */
+
+  // The race's own random numbers: a repeatable sequence, started from a fair random number at Start, so the whole
+  // race can be worked out the moment it starts (to place the finish line) and then played out exactly the same.
+  let simState = 0;
+  function simRnd(){
+    simState = simState + 0x6D2B79F5 | 0;
+    let t = Math.imul(simState ^ simState >>> 15, 1 | simState);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  }
+
+  // A turtle's next move: plod along, a spurt, or a nap (not at the start).
+  function move(tu, first){
+    const r = simRnd();
+    if (!first && r < .18) { tu.f = 0; tu.left = .5 + simRnd() * 1.3; }
+    else if (r < .38) { tu.f = 1.9 + simRnd() * .9; tu.left = .35 + simRnd() * .8; }
+    else { tu.f = .7 + simRnd() * .55; tu.left = .5 + simRnd() * 1.6; }
+  }
+
+  // Works the whole race out ahead, then sets it back to the start to be played out the same: the finish line goes
+  // where a group at the back (about a fifth to a third of the field, at least the slowest) won't have reached it when
+  // the time is up (finishLine). Races where the slowest ends too close behind the next one, or where the ones who
+  // don't make it end too close to the line, are worked out again with new random numbers (up to 80 times, keeping the
+  // best), so the winner is clearly the furthest behind and the ones who miss clearly don't touch the line. That
+  // doesn't favour anyone: every turtle is still equally likely to be the slowest.
+  const GAP = .05;   // race units: about 8 m of the side 3D course, 140 px in the 2D views
+  const ROOM = .03;  // the space the finish line sits in, between the last who make it and the first who don't
+  // It's worked out a slice at a time (a few trial races, about 6 ms, then the screen gets a frame) during the
+  // entrances, so a big crowd doesn't freeze the screen at Start; between slices everyone is put back at the start
+  // (where they're drawn, waiting). done(goal) once it's worked out; now() finishes it at once (if GO comes first).
+  function plan(my, done){
+    const steps0 = turtles.map(tu => tu.step);
+    const begin = seed => { simState = seed; simStep = 0; turtles.forEach((tu, i) => { tu.x = 0; tu.step = steps0[i]; tu.napT = 0; tu.stopAt = null; move(tu, true); }); };
+    let best = null, k = 0, over = false;
+    const trial = () => {
+      const seed = Math.floor(rnd() * 4294967296) | 0;
+      begin(seed);
+      for (let n = 0; n < STEPS; n++) step();
+      const xs = turtles.map(tu => tu.x).sort((p, q) => p - q), gap = xs.length > 1 ? xs[1] - xs[0] : 1;
+      const f = finishLine(xs), score = Math.min(gap / GAP, f.room / ROOM);
+      if (!best || score > best.score) best = { seed: seed, gap: gap, goal: f.goal, score: score };
+      k = score >= 1 ? 80 : k + 1;
+    };
+    const finish = () => {
+      over = true;
+      begin(best.seed); smashes = planSmashes();   // (how it will look: Hulk's smashes, Thor's strikes, the attacks)
+      begin(best.seed);
+      plannedGap = best.gap;
+      done(best.goal);
+    };
+    const slice = () => {
+      if (over || my !== run) return;
+      const t0 = performance.now();
+      do trial(); while (k < 80 && performance.now() - t0 < 6);
+      if (k < 80) { begin(best.seed); setTimeout(slice, 0); } else finish();
+    };
+    slice();
+    return { now(){ if (over || my !== run) return; while (k < 80) trial(); finish(); } };
+  }
+  // Every hero's skill, worked out ahead from how the race will go (only how it looks: the race itself is worked out as
+  // before, so every turtle keeps the same chance). Each stop of a hero is its skill: Hulk smashes (the 4-5 nearest are
+  // shoved face down to the front of the track), Thor strikes (the 3-4 nearest are shocked), and the others (SKILLS)
+  // hit the nearest few, each reacting its own way (REACT); the Thing, on each spurt, rolls as a rock and throws up
+  // whoever he catches up with near his lane. Anyone can be hit (fliers, another Hulk or Thor too), one thing at a time,
+  // and nobody near the end (they're all back in their places at time's up). smashes: each hero's skill by turtle and
+  // stop ('slot:stopAt' → role, seconds into the stop when it strikes); smashAt / thunderAt: Hulk's and Thor's strikes
+  // (the floor shakes, the thunderclap); knocks, zaps, hits: who reacts, when, where it was; skillFx: what flies between
+  // a hero and those it hits (drawSkills).
+  const SKILLS = {
+    cap: { fx: 'shield', n: 3, r: .3, react: 'stagger', at: .3 },       // his shield, bigger, bouncing from one to the next
+    torch: { fx: 'fireball', n: 2, r: .3, react: 'burn', at: .4 },
+    iron: { fx: 'repulsor', n: 2, r: .3, react: 'stagger', at: .45 },
+    spider: { fx: 'webshot', n: 3, r: .3, react: 'webbed', at: .3 },
+    panther: { fx: 'pulse', n: 4, r: .22, react: 'stagger', at: .35 },
+    strange: { fx: 'portal', n: 2, r: .35, react: 'portal', at: .45 },
+    loki: { fx: 'trick', n: 3, r: .3, react: 'confused', at: .35 },
+    ant: { fx: 'shrinkray', n: 3, r: .3, react: 'shrink', at: .35 },
+    doom: { fx: 'levitate', n: 2, r: .3, react: 'levitate', at: .45 }
+  };
+  // how each reaction moves a turtle in the race's picture: held where it was hit for hold s (pushed push race units along
+  // its lane), then catching up to its place over back s; show: how long RaceHeroes draws it
+  const REACT = {
+    stagger: { hold: .7, back: .6, push: -.028, show: 1 }, burn: { hold: 1.1, back: .7, push: 0, show: 2.1 },
+    launch: { hold: 1.8, back: .8, push: .035, show: 2.1 }, webbed: { hold: 1.2, back: .6, push: 0, show: 1.4 },
+    portal: { hold: 1.4, back: .6, push: 0, show: 1.65 }, confused: { hold: 1.1, back: .6, push: -.03, show: 1.3 },
+    shrink: { hold: 0, back: 0, push: 0, show: 1.5 }, levitate: { hold: 1.5, back: .6, push: 0, show: 1.8 }
+  };
+  let smashes = new Map(), smashAt = [], skillFx = [], knocks = [];   // knocks: the turtles Hulk's blast throws (who, when, where they land)
+  let thunderAt = [], zaps = [], hits = [];   // Thor's strikes (when, who); zaps: who his lightning shocks; hits: the others' skills (who, how, when, where)
+  const KNOCK_UP = 2.75;   // (seconds after the blast: a thrown turtle is back on its feet and heads back to its lane)
+  const ZAP_UP = 1.4, ZAP_BACK = .8;   // (seconds: shocked, then catching up to its place)
+  function planSmashes(){
+    const out = new Map(); smashAt = []; skillFx = []; knocks = []; thunderAt = []; zaps = []; hits = [];
+    const key = tu => { const hh = raceHeroes.HEROES[tu.shell - raceHeroes.BASE]; return hh ? hh.key : ''; };
+    if (!heroes()) return out;
+    const n = turtles.length, KNOCK = 4.3 * HZ, ZAP = Math.round((ZAP_UP + ZAP_BACK) * HZ), idx = new Map(turtles.map((tu, i) => [tu, i]));
+    const stops = [], open = new Map(), xsAt = [];   // xsAt: everyone's place, 10 times a second
+    const things = turtles.filter(tu => key(tu) === 'thing'), near = n <= 30 ? 2 : Math.ceil(n / 25);   // (the Thing's roll reaches two lanes either side; a few more in a crowd)
+    const rolls = [], spurts = [], rolling = new Map();
+    for (let s = 0; s < STEPS; s++) {
+      const before = things.length ? turtles.map(tu => tu.x) : null;
+      step();
+      if (s % 6 === 0) xsAt.push(turtles.map(tu => tu.x));
+      for (const tu of turtles) {
+        if (!tu.f && !open.has(tu)) open.set(tu, { tu: tu, a: tu.stopAt, x: tu.x });
+        else if (tu.f && open.has(tu)) { const o = open.get(tu); o.b = s; stops.push(o); open.delete(tu); }
+      }
+      for (const th of things) {   // the Thing on a spurt, rolling: whoever he catches up with near his lane (3 at most a spurt)
+        if (th.f > 1.5) {
+          let sp = rolling.get(th);
+          if (!sp) rolling.set(th, sp = { th: th, a: s, n: 0, hit: new Set() });
+          const ti = idx.get(th);
+          for (let j = 0; j < n && sp.n < 10; j++) {   // (every one it reaches; below, at most 3 a spurt are thrown, skipping the busy)
+            const b = turtles[j], gap = b.x - th.x;   // (how far ahead of the rock it is)
+            if (j === ti || sp.hit.has(b) || Math.abs(b.slot - th.slot) > near) continue;
+            if (gap > -.004 && gap < .012 && before[j] - before[ti] > gap) { rolls.push({ th: th, tu: b, at: s, x: b.x, sp: sp }); sp.n++; sp.hit.add(b); }   // (the rock reaches it, closing in)
+          }
+        } else if (rolling.has(th)) { const sp = rolling.get(th); sp.b = s; spurts.push(sp); rolling.delete(th); }
+      }
+    }
+    open.forEach(o => { o.b = STEPS; stops.push(o); });
+    rolling.forEach(sp => { sp.b = STEPS; spurts.push(sp); });
+    // who's busy when (its own skill, a reaction): one thing at a time
+    const busyOf = new Map(), NONE = [];
+    const busy = (tu, a, b) => (busyOf.get(tu) || NONE).some(([p, q]) => a < q && b > p);
+    // and at most CAP reacting at once (a big crowd stays readable, and the screen keeps up): load, how many each moment
+    const CAP = 36, load = new Int16Array(STEPS + 2);
+    const room = (a, b) => { let m = 0; for (let i = Math.max(0, a); i < Math.min(STEPS, b); i += 3) if (load[i] > m) m = load[i]; return CAP - m; };
+    const mark = (tu, a, b, reacting) => { const l = busyOf.get(tu); if (l) l.push([a, b]); else busyOf.set(tu, [[a, b]]);
+      if (reacting) for (let i = Math.max(0, a); i < Math.min(STEPS + 1, b); i++) load[i]++; };
+    const events = [];
+    for (const o of stops) {
+      if (o.a == null) continue;
+      const k = key(o.tu), dur = (o.b - o.a) / HZ;
+      if (k === 'hulk') events.push({ kind: 'smash', o: o, hit: o.a + Math.round(Math.min(.5, Math.max(.2, dur - .35)) * HZ) });   // (in a short stop a quicker leap)
+      else if (k === 'thor') events.push({ kind: 'thunder', o: o, hit: o.a + Math.round(Math.min(.32, Math.max(.15, dur - .3)) * HZ) });
+      else if (SKILLS[k]) events.push({ kind: 'skill', o: o, S: SKILLS[k], hit: o.a + Math.round(Math.min(SKILLS[k].at, Math.max(.15, dur - .25)) * HZ) });
+    }
+    // (a hero doing its own skill isn't hit meanwhile: a Hulk or a Thor all through his stop, the others only while they
+    // throw or cast; after that, resting, they can be hit like anyone)
+    const castEnd = ev => ev.kind !== 'skill' ? ev.o.b : Math.min(ev.o.b, ev.hit + Math.round(((ev.S.fx === 'shield' ? .2 * (ev.S.n + 1) + .05 : .75) + .1) * HZ));
+    events.forEach(ev => mark(ev.o.tu, ev.o.a, castEnd(ev)));
+    spurts.forEach(sp => mark(sp.th, sp.a, sp.b));   // (nor the Thing while he's a rolling rock)
+    const xsNow = at => xsAt[Math.min(xsAt.length - 1, Math.round(at / 6))];
+    const pick = (hero, x0, at, R, most, len) => { const xs = xsNow(at);   // the nearest along the course, free all the while
+      return turtles.map((tu, i) => ({ tu: tu, x: xs[i], d: Math.abs(xs[i] - x0) })).filter(v => v.tu !== hero && v.d < R && !busy(v.tu, at, at + len)).sort((p, q) => p.d - q.d).slice(0, Math.min(most, Math.max(0, room(at, at + len)))); };
+    const all = events.concat(rolls.map(r => ({ kind: 'roll', r: r, hit: r.at }))).sort((p, q) => p.hit - q.hit);
+    for (const ev of all) {
+      const hit = ev.hit;
+      if (hit >= STEPS) continue;
+      if (ev.kind === 'smash') {   // Hulk: the 4-5 nearest shoved forward to the front of the track, face down
+        const h = ev.o;
+        out.set(h.tu.slot + ':' + h.a, { role: 'smash', hit: (hit - h.a) / HZ }); smashAt.push({ at: hit, tu: h.tu });
+        if (hit + KNOCK + .3 * HZ > STEPS) continue;   // (near the end he smashes without throwing anyone)
+        pick(h.tu, h.x, hit, .25, 5, KNOCK + .5 * HZ).forEach((v, i) => { knocks.push({ tu: v.tu, at: hit, sx: v.x + .03 + .028 * i }); mark(v.tu, hit, hit + KNOCK + .5 * HZ, true); });   // (each further on, so they lie side by side)
+      } else if (ev.kind === 'thunder') {   // Thor: drops in a bolt of lightning; it jumps to the 3-4 nearest
+        const h = ev.o;
+        out.set(h.tu.slot + ':' + h.a, { role: 'thunder', hit: (hit - h.a) / HZ }); thunderAt.push({ at: hit, tu: h.tu });
+        if (hit + ZAP + .2 * HZ > STEPS) continue;
+        pick(h.tu, h.x, hit, .4, rnd() < .5 ? 3 : 4, ZAP + .3 * HZ).forEach(v => { zaps.push({ tu: v.tu, at: hit, x: v.x }); mark(v.tu, hit, hit + ZAP + .3 * HZ, true); skillFx.push({ kind: 'chain', from: h.tu, to: v.tu, at: hit }); });
+      } else if (ev.kind === 'skill') {   // the others: thrown, shot or cast at the nearest few (the shield bounces from one to the next)
+        const h = ev.o, S = ev.S, R0 = REACT[S.react], bounce = S.fx === 'shield';
+        const len = Math.round((Math.max(R0.show, R0.hold + R0.back) + .3) * HZ), first = hit + Math.round((bounce ? .2 : S.fx === 'fireball' ? .3 : .12) * HZ);
+        if (first + len + S.n * .2 * HZ > STEPS) continue;   // (near the end: no throw, it just rests)
+        const victims = pick(h.tu, h.x, first, S.r, S.n, len + (bounce ? S.n * .2 * HZ : 0));
+        if (!victims.length) continue;   // (nobody free to hit: no throw either, so every throw lands)
+        out.set(h.tu.slot + ':' + h.a, { role: 'cast', hit: (hit - h.a) / HZ, span: bounce ? .2 * (S.n + 1) + .05 : .75 });
+        const at = victims.map((v, i) => first + (bounce ? Math.round(i * .2 * HZ) : 0));
+        victims.forEach((v, i) => { hits.push({ tu: v.tu, kind: S.react, at: at[i], x: xsNow(at[i])[idx.get(v.tu)], from: key(h.tu) }); mark(v.tu, at[i], at[i] + len, true); });
+        skillFx.push({ kind: S.fx, from: h.tu, to: victims.map(v => v.tu), at: hit, hits: at });
+      } else {   // the Thing's roll
+        const r = ev.r, len = Math.round((REACT.launch.show + .3) * HZ);
+        if ((r.sp.thrown || 0) >= 3 || r.at + len > STEPS || busy(r.tu, r.at, r.at + len) || room(r.at, r.at + len) < 1) continue;
+        r.sp.thrown = (r.sp.thrown || 0) + 1;
+        hits.push({ tu: r.tu, kind: 'launch', at: r.at, x: r.x, from: 'thing' }); mark(r.tu, r.at, r.at + len, true);
+      }
+    }
+    return out;
+  }
+  const FXDUR = { chain: .85, shield: 1.1, fireball: .6, repulsor: .45, webshot: .55, pulse: .6, trick: .5, shrinkray: .45, levitate: 1.3 };
+  // What flies between a hero and those its skill hits (k.to: them, k.hits: the moment each is hit; tt: seconds since
+  // the hero threw or cast it): Captain America's shield, big, bouncing from one to the next and back to him; the Torch's
+  // fireballs; Iron Man's repulsor beams; Spider-Man's webs; Black Panther's pulse along the floor; Loki's green wisps;
+  // Ant-Man's shrinking ray; Doom's green energy holding them up.
+  function drawCast(c, k, tt){
+    const a = at(k.from), ax = a.x - a.tw * .5, ay = a.y - a.s * .2, sz = Math.max(8, a.s), vs = k.to.map(at);
+    if (!a.vis && !vs.some(b => b.vis)) return;
+    const mid = b => [b.x - b.tw * .5, b.y], when = i => (k.hits[i] - k.at) / HZ;
+    c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+    if (k.kind === 'shield') {   // out, from one to the next, and back to him: a hop each 0.2 s
+      const pts = [[ax, ay]].concat(vs.map(mid)).concat([[ax, ay]]), hop = .2, seg = Math.floor(tt / hop);
+      if (tt >= 0 && seg < pts.length - 1) {
+        const r = sz * .3, posAt = u => { const i = Math.min(pts.length - 2, Math.max(0, Math.floor(u / hop))), q = Math.min(1, Math.max(0, u / hop - i)), p = pts[i], o = pts[i + 1];
+          return [p[0] + (o[0] - p[0]) * q, p[1] + (o[1] - p[1]) * q - Math.sin(Math.PI * q) * sz * .25]; };
+        for (let g = detailLv ? 0 : 3; g >= 0; g--) {   // (a trail of fading copies behind it; none on a slow computer)
+          const u = tt - g * .03; if (u < 0) continue;
+          const [x, y] = posAt(u); c.save(); c.globalAlpha = g ? .18 * (4 - g) / 3 : 1; c.translate(x, y); c.scale(.55 + .45 * Math.abs(Math.cos(u * 22)), 1);
+          [[1, '#c8202f'], [.75, '#f2f2f2'], [.5, '#c8202f'], [.3, '#1f4da8']].forEach(([f, col]) => { c.fillStyle = col; c.beginPath(); c.arc(0, 0, r * f, 0, Math.PI * 2); c.fill(); });
+          c.fillStyle = '#fff'; c.beginPath(); for (let i = 0; i < 10; i++) { const ang = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .12 : r * .28; c.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr); } c.fill();
+          c.strokeStyle = 'rgba(20,24,40,.9)'; c.lineWidth = Math.max(1.5, r * .06); c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.stroke(); c.restore();
+        }
+      }
+    } else vs.forEach((b, i) => {
+      const [bx, by] = mid(b), d = tt - (when(i) - (k.kind === 'fireball' ? .3 : .12));   // (seconds since it left the hero)
+      if (k.kind === 'fireball' && d >= 0 && d < .3) {   // a ball of fire, arcing over, a flaming trail behind
+        for (let g = detailLv ? 1 : 4; g >= 0; g--) { const q = Math.max(0, d - g * .025) / .3, x = ax + (bx - ax) * q, y = ay + (by - ay) * q - Math.sin(Math.PI * q) * sz * .5, r = sz * (.22 - g * .03);
+          if (!g) { c.globalAlpha = .35; c.fillStyle = '#ff8a2a'; c.beginPath(); c.arc(x, y, Math.max(3, r * 1.8), 0, Math.PI * 2); c.fill(); }   // (its glow)
+          c.globalAlpha = g ? .5 * (5 - g) / 5 : 1; c.fillStyle = g ? (g > 2 ? '#e8501c' : '#ffae3a') : '#fff2a8'; c.beginPath(); c.arc(x, y, Math.max(2, r), 0, Math.PI * 2); c.fill(); }
+        c.globalAlpha = 1;
+      } else if (k.kind === 'repulsor' && d >= 0 && d < .3) {   // a beam from his hands
+        const fade = 1 - d / .3;
+        [[sz * .16, 'rgba(120,220,255,' + (.45 * fade) + ')'], [sz * .05, 'rgba(240,252,255,' + fade + ')']].forEach(([w, col]) => { c.lineWidth = Math.max(1.5, w); c.strokeStyle = col; c.beginPath(); c.moveTo(ax + a.tw * .3, ay); c.lineTo(bx, by); c.stroke(); });
+      } else if (k.kind === 'webshot' && d >= -.05 && d < .4) {   // a web shot out, sticking
+        const q = Math.min(1, Math.max(0, d / .12)), fade = d < .25 ? 1 : 1 - (d - .25) / .15;
+        c.strokeStyle = 'rgba(240,246,255,' + fade + ')'; c.lineWidth = Math.max(1.5, sz * .03); c.beginPath(); c.moveTo(ax, ay); c.lineTo(ax + (bx - ax) * q, ay + (by - ay) * q); c.stroke();
+      } else if (k.kind === 'trick' && d >= 0 && d < .35) {   // green wisps drifting to them
+        c.fillStyle = 'rgba(140,255,160,.85)';
+        for (let j = 0; j < 7; j++) { const q = Math.min(1, d / .3 - j * .06); if (q <= 0) continue; c.beginPath(); c.arc(ax + (bx - ax) * q, ay + (by - ay) * q + Math.sin(q * 9 + j) * sz * .12, sz * .035, 0, Math.PI * 2); c.fill(); }
+      } else if (k.kind === 'shrinkray' && d >= 0 && d < .3) {   // a red ray, pulsing
+        const fade = 1 - d / .3; c.setLineDash([sz * .08, sz * .06]); c.lineDashOffset = -d * sz * 4;
+        c.strokeStyle = 'rgba(255,90,80,' + fade + ')'; c.lineWidth = Math.max(1.5, sz * .05); c.beginPath(); c.moveTo(ax + a.tw * .3, ay); c.lineTo(bx, by); c.stroke(); c.setLineDash([]);
+      } else if (k.kind === 'levitate' && d >= 0 && d < 1.15) {   // Doom's green energy, holding them up
+        const fade = d < .9 ? .8 : .8 * (1 - (d - .9) / .25), by2 = by - b.s * .1;
+        c.strokeStyle = 'rgba(140,255,150,' + fade + ')'; c.lineWidth = Math.max(1.5, sz * .04); c.beginPath();
+        for (let j = 0; j <= 12; j++) { const q = j / 12, x = ax + a.tw * .3 + (bx - ax - a.tw * .3) * q, y = ay + (by2 - ay) * q + Math.sin(q * 12 - d * 30) * sz * .06; j ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke();
+      }
+    });
+    if (k.kind === 'pulse' && tt >= 0 && tt < .5) {   // Black Panther's pulse, a ring running out along the floor to them
+      const reach = Math.max(sz, ...vs.map(b => Math.abs(mid(b)[0] - ax) + Math.abs((b.gy || b.y) - (a.gy || a.y)))), q = tt / .35, r = Math.min(reach * 1.1, sz * 3.5) * Math.min(1, q), gy = a.gy || a.y + a.s * .4;
+      c.strokeStyle = 'rgba(200,160,255,' + Math.max(0, 1 - tt / .5) + ')'; c.lineWidth = Math.max(2, sz * .06); c.beginPath(); c.ellipse(ax, gy, Math.max(1, r), Math.max(1, r * .32), 0, 0, Math.PI * 2); c.stroke();
+    }
+    c.restore();
+  }
+  // The attacks between two turtles, over the field as they happen: Thor's lightning, Captain America's shield (out
+  // and back), Spider-Man's web, Doctor Doom's green blast, the Thing's stomp running along the floor.
+  function drawSkills(c){
+    if (phase !== 'race' || !skillFx.length) return;
+    for (const k of skillFx) {
+      const tt = (steps - k.at) / HZ;   // seconds from the hit
+      if (tt < -.4 || tt > (FXDUR[k.kind] || .45)) continue;
+      if (Array.isArray(k.to)) { drawCast(c, k, tt); continue; }   // (a hero's skill at several turtles)
+      const a = at(k.from), b = at(k.to);
+      if (!a || !b || (!a.vis && !b.vis)) continue;
+      const ax = a.x - a.tw * .5, ay = a.y - a.s * .2, bx = b.x - b.tw * .5, by = b.y, sz = Math.max(8, (a.s + b.s) / 2);
+      const lerpXY = q => [ax + (bx - ax) * q, ay + (by - ay) * q];
+      c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+      if (k.kind === 'zap' && tt > -.12 && tt < .35) {   // lightning from Thor's hammer
+        const fade = tt < 0 ? 1 : 1 - tt / .35, pts = [[ax, ay - sz * .3]];
+        for (let i = 1; i < 8; i++) { const [x, y] = lerpXY(i / 8); pts.push([x + (Math.random() - .5) * sz * .5, y - sz * .3 * (1 - i / 8) + (Math.random() - .5) * sz * .5]); }
+        pts.push([bx, by]);
+        [[sz * .22, 'rgba(150,200,255,' + (.4 * fade) + ')'], [sz * .07, 'rgba(240,248,255,' + fade + ')']].forEach(([w, col]) => { c.lineWidth = Math.max(1.5, w); c.strokeStyle = col; c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); });
+      } else if (k.kind === 'chain' && tt >= 0 && tt < .85) {   // Thor's lightning jumping from his raised hammer to the turtles round him (as long as they're shocked)
+        const fade = tt < .65 ? 1 : 1 - (tt - .65) / .2, hx = ax, hy = a.y - a.s * .85, ty = b.y - b.s * .1, pts = [[hx, hy]];
+        if (Math.random() < .85) {   // (flickering)
+          for (let i = 1; i < 9; i++) { const q = i / 9; pts.push([hx + (bx - hx) * q + (Math.random() - .5) * sz * .45, hy + (ty - hy) * q - Math.sin(Math.PI * q) * sz * .35 + (Math.random() - .5) * sz * .45]); }
+          pts.push([bx, ty]);
+          [[sz * .14, 'rgba(150,200,255,' + (.4 * fade) + ')'], [sz * .04, 'rgba(240,248,255,' + fade + ')']].slice(detailLv ? 1 : 0).forEach(([w, col]) => { c.lineWidth = Math.max(1.5, w); c.strokeStyle = col; c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); });
+        }
+        c.fillStyle = 'rgba(210,235,255,' + (.45 * fade) + ')'; c.beginPath(); c.arc(bx, ty, sz * (.2 + .25 * Math.random()), 0, Math.PI * 2); c.fill();   // (where it strikes)
+      } else if (k.kind === 'shield' && tt < .38) {   // the shield, out and back
+        const q = tt < 0 ? (tt + .38) / .38 : 1 - tt / .38, [x, y] = lerpXY(q), r = sz * .16;
+        c.translate(x, y - Math.sin(Math.PI * q) * sz * .35); c.scale(1, .55 + .45 * Math.abs(Math.cos(tt * 18)));
+        [[1, '#c8202f'], [.75, '#f2f2f2'], [.5, '#c8202f'], [.3, '#1f4da8']].forEach(([f, col]) => { c.fillStyle = col; c.beginPath(); c.arc(0, 0, r * f, 0, Math.PI * 2); c.fill(); });
+        c.fillStyle = '#fff'; c.beginPath(); for (let i = 0; i < 10; i++) { const ang = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .12 : r * .28; c.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr); } c.fill();
+      } else if (k.kind === 'web' && tt > -.3) {   // a web shot from Spider-Man's hand, sticking where it lands
+        const q = Math.min(1, (tt + .3) / .3), fade = tt < .2 ? 1 : 1 - (tt - .2) / .25, [x, y] = lerpXY(q);
+        c.strokeStyle = 'rgba(240,246,255,' + fade + ')'; c.lineWidth = Math.max(1.5, sz * .03);
+        c.beginPath(); c.moveTo(ax, ay); c.lineTo(x, y); c.stroke();
+        if (q >= 1) { c.beginPath(); for (let i = 0; i < 8; i++) { const ang = i * Math.PI / 4; c.moveTo(bx, by); c.lineTo(bx + Math.cos(ang) * sz * .25, by + Math.sin(ang) * sz * .25); } c.stroke(); }
+      } else if (k.kind === 'blast' && tt > -.18 && tt < .3) {   // Doom's green energy
+        const fade = tt < 0 ? 1 : 1 - tt / .3;
+        [[sz * .3, 'rgba(92,203,95,' + (.35 * fade) + ')'], [sz * .12, 'rgba(180,255,170,' + (.8 * fade) + ')'], [sz * .04, 'rgba(240,255,235,' + fade + ')']].forEach(([w, col]) => { c.lineWidth = Math.max(1.5, w); c.strokeStyle = col; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke(); });
+      } else if (k.kind === 'stomp' && tt < .2) {   // the Thing's stomp: a shockwave along the floor to the turtle
+        const q = Math.min(1, (tt + .4) / .4), dist = Math.hypot(bx - ax, b.gy - a.gy || by - ay) || sz, fade = tt < 0 ? 1 : 1 - tt / .2;
+        c.strokeStyle = 'rgba(230,200,150,' + (.85 * fade) + ')'; c.lineWidth = Math.max(2, sz * .06);
+        c.beginPath(); c.ellipse(ax, (a.gy || a.y + a.s * .4), dist * q, dist * q * .3, 0, 0, Math.PI * 2); c.stroke();
+      }
+      c.restore();
+    }
+  }
+  let plannedGap = 0;
+  // Where the finish line goes, from where everyone will be when the time is up (slowest first): the back 15-35% of
+  // the field (at least the slowest) don't make it, with the line in the biggest space between the last one who does
+  // and the first one who doesn't (so nobody ends up standing on it). Gives the line (goal) and that space (room).
+  function finishLine(xs){
+    const n = xs.length;
+    if (n < 2) return { goal: xs[0] + .06, room: 1 };
+    const lo = Math.max(1, Math.round(n * .15)), hi = Math.max(lo, Math.min(n - 1, Math.round(n * .35)));
+    let k = lo;   // how many don't make it
+    for (let j = lo + 1; j <= hi; j++) if (xs[j] - xs[j - 1] > xs[k] - xs[k - 1]) k = j;
+    return k === 1 ? { goal: xs[0] + (xs[1] - xs[0]) * .62, room: 1 } : { goal: xs[k - 1] + (xs[k] - xs[k - 1]) * .5, room: xs[k] - xs[k - 1] };
+  }
+
+  // The view follows the middle of the field, kept in the middle (the leader may run out of view). It only moves
+  // forward: the start line slides away once they get going, and the finish line comes in.
+  function follow(){   // the middle of the field (the turtle halfway down the order) in the middle of the view
+    const xs = turtles.map(tu => tu.vx != null ? tu.vx : tu.x).sort((p, q) => p - q);
+    const target = (xs.length ? xs[Math.floor(xs.length / 2)] : 0) - .5 * VIEW;
+    cam = Math.max(cam, cam + (target - cam) * .06);
+  }
+
+  // One 60th of a second. The turtles behind the pack are pushed a little and the ones ahead held back, the same for
+  // everyone, so nobody is safe until the end.
+  let simStep = 0;   // steps worked out since the start (the same in the plan and in the race)
+  function step(){
+    const dt = 1 / HZ;
+    let sum = 0;
+    for (const tu of turtles) sum += tu.x;
+    const mean = sum / turtles.length;
+    for (const tu of turtles) {
+      if ((tu.left -= dt) <= 0) { const was = tu.f; move(tu, false); if (was && !tu.f) tu.stopAt = simStep; }
+      tu.napT = tu.f ? 0 : (tu.napT || 0) + dt;   // how long it has been stopped (it drinks on a longer stop)
+      const push = Math.min(2.2, Math.max(.3, 1 - PULL * (tu.x - mean) / SPREAD));
+      const d = SPEED * tu.f * push * dt;
+      tu.x += d;
+      tu.step += d * STRIDE;   // legs: in time with how far it moved
+    }
+    simStep++;
+  }
+
+  // The k turtles furthest behind, slowest first.
+  function slowest(k){
+    const out = [];
+    for (const tu of turtles) {
+      if (out.length === k && tu.x >= out[k - 1].x) continue;
+      if (out.length === k) out.pop();
+      let i = out.length;
+      while (i > 0 && out[i - 1].x > tu.x) i--;
+      out.splice(i, 0, tu);
+    }
+    return out;
+  }
+
+  // The frames this race's heroes will want (each look at each size it's drawn), made ahead in the browser's spare
+  // moments during the entrances (RaceRunner's warm-up): none is then drawn for the first time mid-race, a stall.
+  function warmUp(my){
+    if (my !== run || !window.raceRunner || !raceRunner.warm || !window.raceHeroes || !raceHeroes.needs || !geo) return;
+    const seen = new Set();
+    for (const tu of turtles) {
+      const h = at(tu).s;
+      if (!(h > 8)) continue;
+      const k = tu.shell + '|' + Math.round(Math.log2(h) * 4);   // (sizes about a fifth apart)
+      if (seen.has(k)) continue;
+      seen.add(k);
+      raceRunner.warm(raceHeroes.needs(tu.shell, h, geo.dpr));
+    }
+    seen.forEach(k => { const [shell, s] = k.split('|'); raceRunner.warm(raceHeroes.needs(+shell, Math.pow(2, s / 4), geo.dpr, true)); });   // (then how they look when hit: after all the race's own frames)
+  }
+  function start(){
+    if (isRacing()) return;
+    const e = showCount();
+    if (!e || !e.list.length) return;
+    sound(); stopMusic(); stopRaceMusic();
+    const my = ++run;
+    phase = 'count'; steps = 0;
+    lineKey = e.list.map(g => keyOf(g) + ':' + (g.hero || '')).join('|');
+    lineUp(e.list);
+    goal = Infinity; raceAt = 0;
+    const planned = plan(my, g => { goal = g; });   // (worked out during the entrances)
+    setTimeout(() => warmUp(my), 250);   // (once the line-up is on screen: how big each turtle is)
+    controls(false); $('#rcWin').hidden = true;
+    clock(SECONDS); showSlow([], 'Get ready…');
+    quality(true);   // (everything, to begin with)
+    let n = heroes() ? 0 : 3;   // the heroes: no 3, 2, 1 ("Avengers… Assemble!")
+    // the animation loop runs the race from here; it starts at its planned moment (in step with the start sound), also
+    // when the timer came late because the browser was hidden (alt-tab): the race then catches up (counted from now on,
+    // so the time it was hidden isn't counted twice)
+    const go = () => { if (my !== run) return; planned.now(); phase = 'race'; acc = raceAt ? Math.min(SECONDS, Math.max(0, (performance.now() - raceAt) / 1000)) : 0; lastFrame = performance.now(); listedAt = 0; startRaceMusic(); };
+    const tick = () => {
+      if (my !== run) return;
+      if (n > 0) { msg(String(n)); tone(520, 0, .14, .25); n--; return setTimeout(tick, 900); }
+      if (heroes()) {   // "Assemble!" is the go signal (as the start sound's music begins): they start a second later, no GO on screen
+        msg('Assemble!', false, true); tone(880, 0, .35, .3); shoutAt = performance.now();   // (every hero shouts it, mouth wide open)
+        if (clipT0 == null) say('assemble!');   // (no start sound: the computer's voice says it)
+        setTimeout(() => { if (my === run && phase === 'race') msg(''); }, 2200);
+        return setTimeout(go, Math.max(0, Math.min(1000, raceAt - performance.now())));   // (1 s on; at once if this came late in a hidden tab)
+      }
+      msg('GO!'); tone(880, 0, .35, .3);
+      setTimeout(() => { if (my === run && phase === 'race') msg(''); }, 700);
+      go();
+    };
+    if (!heroes()) return tick();
+    // The heroes make their entrances (RaceHeroes: Doctor Strange first, opening portals for others; Hulk drops in and
+    // smashes; Iron Man loops...) while the start sound plays; "Avengers…", then "Assemble!" (the go signal) as its music starts.
+    introT0 = performance.now(); shoutAt = 0; raceAt = introT0 + 10900;   // (they set off 10.9 s after Start: 1 s after "Assemble!")
+    // every hero is there before "Avengers…" at 3.6 s: Iron Man's loops (3 s) and Doctor Strange's spell (1.8 s) start
+    // at once, the others' entrances (about 1.35 s) start by 2.05 s, so the last lands by 3.4 s
+    let hulk = false; quakeAt = 0; flashAt = 0; $('#rcField').style.transform = ''; $('#rcField').style.filter = '';
+    turtles.forEach(tu => { const hh = raceHeroes.HEROES[tu.shell - raceHeroes.BASE], k = hh ? hh.key : '';
+      if (k === 'hulk') hulk = true;
+      tu.enterAt = k === 'hulk' ? 4.4 : k === 'strange' ? .1 + rnd() * .3 : k === 'iron' ? .1 + rnd() * .3 : .4 + rnd() * 1.65; });   // (Hulk: 0.8 s after "Avengers…")
+    const avengersAt = 3600;
+    stopSuite(); clipT0 = playClip(0) ? ac.currentTime + .02 : null; playSuite();
+    const later = (ms, fn) => setTimeout(() => { if (my === run) fn(); }, ms);
+    if (hulk) later(4900, quake);   // Hulk lands (dropping from the sky at 4.4 s): the ground shakes
+    if (clipT0 == null) { later(avengersAt - 500, assembleSound); later(avengersAt, () => say('Avengers')); }   // (no start sound: our own)
+    later(avengersAt, () => msg('Avengers…', true, true));   // (at 3.6 s, after the entrances; stays up until "Assemble!")
+    later(9900, tick);   // "Assemble!" at 9.9 s; they start a second later
+  }
+
+  // Automatic quality (as a game does): if the screen falls below about 45 frames a second for a second (measured from
+  // 2 s into the race), the heroes' effects get lighter, a step at a time (RaceHeroes' detail: fewer particles and
+  // simpler lightning; then effects only on the 70 nearest turtles). Each race starts with everything and only steps
+  // down, so nothing flickers back and forth.
+  const DETAILS = [1, .6, .35];
+  let detailLv = 0, perfT = 0, perfN = 0, perfSum = 0, perfWait = 0;
+  function quality(reset){
+    if (reset) { detailLv = 0; perfT = perfN = perfSum = 0; perfWait = 0; }
+    if (window.raceHeroes && raceHeroes.setDetail) raceHeroes.setDetail(DETAILS[detailLv]);
+  }
+  function govern(dt){   // dt: this frame's length, seconds
+    if (steps < 2 * HZ || detailLv >= DETAILS.length - 1) return;
+    if (perfWait > 0) { perfWait -= dt; return; }   // (settling after a step)
+    perfSum += dt; perfN++; perfT += dt;
+    if (perfT < 1) return;
+    const avg = perfSum / perfN; perfT = perfN = perfSum = 0;
+    if (avg > 1 / 45) { detailLv++; perfWait = 1; quality(); }
+  }
+  // Runs while the race page is open: the race itself (when one is on), the cheering squad and the confetti.
+  function loop(now){
+    if ($('#race').hidden) { looping = false; return; }
+    const gone = Math.max(0, now - lastFrame) / 1000, dt = Math.min(.25, gone);   // (the animations: a long gap pauses them)
+    lastFrame = now; anim += dt;
+    let slow = null;
+    if (phase === 'race') {
+      acc += Math.min(SECONDS, gone);   // the race itself keeps to the clock, like the music: after a gap (alt-tab) it catches up
+      if (gone < .25) govern(gone);   // (not counting a gap: the window hidden)
+      const before = steps;
+      while (acc >= 1 / HZ && steps < STEPS) { step(); follow(); steps++; acc -= 1 / HZ; }
+      if (smashAt.some(h => before <= h.at && steps > h.at && at(h.tu).vis) && now - lastQuake > 2000) { lastQuake = now; quake(); }
+      if (thunderAt.some(h => before <= h.at && steps > h.at && at(h.tu).vis) && now - lastThunder > 2000) { lastThunder = now; thunder(); }   // a Thor in view strikes: a thunderclap   // a Hulk in view smashes the floor: it shakes (at most every 2 s: many Hulks in a crowd)
+      clock(SECONDS - steps / HZ);
+      slow = steps >= SETTLED ? slowest(LABELS) : [];   // the field and the list beside it show the same turtles
+      if (now - listedAt > 100) { listedAt = now; showSlow(slow, 'And they’re off…'); }
+      if (steps >= STEPS) finish(run);
+    }
+    if (phase === 'reveal' || phase === 'done') revealPan();
+    if (phase === 'race' || phase === 'reveal' || phase === 'done') for (const tu of turtles) {   // past the finish line: stopping there
+      tu.vx = pastLine(tu); tu.knockT = null; tu.knockLat = 0; tu.zapT = null; tu.hitT = null;
+      if (tu.x >= goal && !tu.crossAt) tu.crossAt = now;
+    }
+    if (phase === 'race') for (const k of knocks) {   // Hulk's blast, like a force staff: out to the front of the track, lying where it landed, then back to its lane and place
+      const tau = (steps - k.at) / HZ, tu = k.tu;
+      if (tau < 0 || tau > 4.3) continue;
+      const sm = q => { q = Math.min(1, Math.max(0, q)); return q * q * (3 - 2 * q); }, back = sm((tau - KNOCK_UP) / (4.3 - KNOCK_UP));
+      const out = tau < .5 ? .82 * tau / .5 : .82 + .18 * (1 - Math.pow(1 - Math.min(1, (tau - .5) / .35), 2));   // gliding at one speed for 0.5 s, then a skid on its belly
+      tu.vx = tau < KNOCK_UP ? tu.vx + (k.sx - tu.vx) * out : k.sx + (tu.vx - k.sx) * back;
+      tu.knockLat = tau < KNOCK_UP ? out : 1 - back; tu.knockT = tau;
+    }
+    if (phase === 'race') for (const z of zaps) {   // Thor's lightning: held where it was struck while it's shocked, then catching up to its place
+      const tau = (steps - z.at) / HZ, tu = z.tu;
+      if (tau < 0 || tau > ZAP_UP + ZAP_BACK) continue;
+      const q = Math.min(1, Math.max(0, (tau - ZAP_UP) / ZAP_BACK)), held = pastLine({ x: z.x, slot: tu.slot });
+      tu.vx = held + (tu.vx - held) * q * q * (3 - 2 * q); tu.zapT = tau;
+    }
+    if (phase === 'race') for (const hh of hits) {   // the other heroes' skills: held where it was hit (pushed a little along its lane), then catching up
+      const R0 = REACT[hh.kind], tau = (steps - hh.at) / HZ, tu = hh.tu;
+      if (tau < 0 || tau > Math.max(R0.show, R0.hold + R0.back)) continue;
+      if (tau < R0.show) { tu.hitT = tau; tu.hitKind = hh.kind; tu.hitFrom = hh.from; }
+      if (!R0.hold) continue;
+      const sm = q => { q = Math.min(1, Math.max(0, q)); return q * q * (3 - 2 * q); };
+      const push = R0.push * (hh.kind === 'confused' ? Math.min(1, tau / R0.hold) : hh.kind === 'launch' ? sm(tau / .9) : sm(tau / .3));   // (Loki's: walking backwards; the Thing's: thrown forward)
+      const held = pastLine({ x: hh.x, slot: tu.slot }) + push;
+      tu.vx = held + (tu.vx - held) * sm((tau - R0.hold) / R0.back);
+    }
+    const qe = quakeAt ? (now - quakeAt) / 1000 : 9;
+    const fe = flashAt ? (now - flashAt) / 1000 : 9;   // a thunderclap's flash
+    if (fe < .2) $('#rcField').style.filter = 'brightness(' + (1 + .6 * (1 - fe / .2)).toFixed(2) + ')';
+    else if (flashAt) { flashAt = 0; $('#rcField').style.filter = ''; }
+    if (qe < .9) { const a = quakeAmp * Math.pow(1 - qe / .9, 2), r = () => (Math.random() * 2 - 1) * a; $('#rcField').style.transform = 'translate(' + r().toFixed(1) + 'px,' + (r() * .7).toFixed(1) + 'px)'; }
+    else if (quakeAt) { quakeAt = 0; $('#rcField').style.transform = ''; }
+    if (geo && (phase === 'idle' || phase === 'count' || cam < geo.cam0)) cam = geo.cam0;   // before GO: the start in view
+    if (space) watchSpeed(now);
+    cheer(slow);
+    confettiStep(dt);
+    draw(slow);
+    requestAnimationFrame(loop);
+  }
+  function startLoop(){ if (looping) return; looping = true; lastFrame = performance.now(); requestAnimationFrame(loop); }
+
+  // The twist at time's up (the flat view; the side 3D view does the same in Race3D): the view holds on the front, then
+  // swings back to the slowest turtle, the winner, during the drumroll (1.1 s to 2.6 s), landing on it as it is named.
+  let panFrom = null;
+  function revealPan(){
+    const e = (performance.now() - finishedAt) / 1000, w = winner || turtles.reduce((a, b) => a.x < b.x ? a : b);
+    if (panFrom == null) panFrom = cam;
+    const q = Math.min(1, Math.max(0, (e - 1.1) / 1.5));
+    cam = panFrom + (w.x - .5 * VIEW - panFrom) * q * q * (3 - 2 * q);
+  }
+  // Time's up: the turtle furthest behind wins.
+  let finishedAt = 0, shoutAt = 0, raceAt = 0;   // (shoutAt: when "Assemble!" came; raceAt: when they set off)
+  function finish(my){
+    phase = 'reveal'; finishedAt = performance.now(); panFrom = null;
+    stopRaceMusic();
+    const order = slowest(LABELS), win = order[0];
+    showSlow(order);
+    msg('Time’s up!', true); tone(330, 0, .5, .25, 'square');
+    setTimeout(() => { if (my === run) { msg('And the winner is…', true); drumroll(1.4); } }, 1100);
+    setTimeout(() => {
+      if (my !== run) return;
+      msg(''); phase = 'done'; winner = win;
+      const list = winners();
+      list.push({ key: keyOf(win.g), name: win.g.name, company: win.g.company || '', at: Date.now(), of: turtles.length });
+      saveWinners(list); showWinners();
+      $('#rcWinName').textContent = win.g.name;
+      $('#rcWinCo').textContent = win.g.company || '';
+      $('#rcWinMeta').textContent = 'Winner no. ' + list.length + ' · ' + turtles.length.toLocaleString() + ' turtle' + (turtles.length > 1 ? 's' : '');
+      setTimeout(() => { if (my === run && phase === 'done') results(false); }, 1300);   // a moment for the reveal, then the results pop up
+      fanfare(); party();
+      controls(true); showCount();
+    }, 2700);
+  }
+
+  // The results pop-up: after a race with the winner, or (listsOnly, the Winners button) just the lists.
+  function results(listsOnly){ $('#rcWin').classList.toggle('lists', !!listsOnly); $('#rcWin').hidden = false; if (!listsOnly) { fitWinner(); danceFloor(); } }
+  // A long name is set smaller (on at most two lines), so the winner's card never needs scrolling.
+  function fitWinner(){
+    const n = $('#rcWinName'), pop = $('#rcWin .rc-pop');
+    n.style.fontSize = '';
+    for (let i = 0; i < 12; i++) {
+      const fs = parseFloat(getComputedStyle(n).fontSize);
+      if (pop.scrollHeight <= pop.clientHeight + 1 && n.offsetHeight <= fs * 1.05 * 2 + 2) return;
+      n.style.fontSize = Math.max(24, Math.round(fs * .9)) + 'px';
+    }
+  }
+  // The winner's turtle dancing in its own style on a little dance floor (a spotlight and floor pulsing on its beat,
+  // in its style's colour, the disco floor changing colour; its symbols floating up; the dance's name below) while the
+  // results are open.
+  let dancing = 0;
+  function danceFloor(){
+    const me = ++dancing, cv = $('#rcDance'), who = winner, t0 = performance.now();
+    if (!who || !window.raceRunner) return;
+    const look = raceRunner.LOOKS[who.shell % raceRunner.LOOKS.length], hero = window.raceHeroes && raceHeroes.style(who.shell);
+    if (hero) playMusic(hero.music, hero.bpm);   // a hero's music
+    else if (look.style) playMusic(look.style.name, raceRunner.danceStyle(who.shell).bpm);   // its music, in time with the dance
+    (function frame(now){
+      if (me !== dancing) return;
+      if ($('#rcWin').hidden || $('#rcWin').classList.contains('lists') || phase !== 'done') { stopMusic(); return; }   // the results closed
+      const dpr = sharpness(), w = cv.clientWidth, h = cv.clientHeight;
+      if (w && h) {
+        if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+        const c = cv.getContext('2d'), t = (now - t0) / 1000, ds = hero || raceRunner.danceStyle(who.shell), beat = t * ds.bpm / 60, hit = Math.pow(Math.abs(Math.cos(beat * Math.PI)), 3);
+        const tint = ds.tint === 'disco' ? [[255, 79, 160], [63, 206, 224], [241, 194, 77], [95, 242, 166]][Math.floor(beat) % 4].join(',') : ds.tint;
+        c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+        const sp = c.createRadialGradient(w / 2, h * .2, 0, w / 2, h * .55, h * .75);   // the spotlight
+        sp.addColorStop(0, 'rgba(' + tint + ',' + (.16 + hit * .1) + ')'); sp.addColorStop(1, 'rgba(' + tint + ',0)');
+        c.fillStyle = sp; c.fillRect(0, 0, w, h);
+        c.save(); c.translate(w / 2, h * .9); c.scale(1, .22);   // the floor, pulsing on the beat
+        const fl = c.createRadialGradient(0, 0, 0, 0, 0, w * .42); fl.addColorStop(0, 'rgba(' + tint + ',' + (.35 + hit * .35) + ')'); fl.addColorStop(1, 'rgba(' + tint + ',0)');
+        c.fillStyle = fl; c.beginPath(); c.arc(0, 0, w * .42, 0, Math.PI * 2); c.fill(); c.restore();
+        c.font = '700 ' + Math.round(h * .12) + 'px Inter, sans-serif'; c.textAlign = 'center';   // music notes floating up
+        for (let k = 0; k < 4; k++) {
+          const u = (t * .45 + k * .25) % 1, x = w * (.16 + .68 * ((k * .37) % 1)) + Math.sin(t * 2 + k) * 8;
+          c.globalAlpha = Math.sin(u * Math.PI) * .85; c.fillStyle = k % 2 ? 'rgb(' + tint + ')' : '#e3eaed';
+          c.fillText(ds.fx[k % ds.fx.length], x, h * (.85 - u * .7));
+        }
+        c.globalAlpha = 1;
+        if (hero) raceHeroes.show(c, t, who.shell, w, h); else raceRunner.dance(c, t, who.shell, w, h * .88);
+        c.font = '600 ' + Math.max(10, Math.round(h * .055)) + 'px Oswald, sans-serif'; c.fillStyle = 'rgba(220,243,168,.9)';   // the dance's name
+        c.fillText(ds.label.toUpperCase().split('').join(String.fromCharCode(8202)), w / 2, h * .975);
+        c.textAlign = 'left';
+      }
+      requestAnimationFrame(frame);
+    })(t0);
+  }
+  function controls(on){ ['#rcWho', '#rcFilter', '#rcSkip', '#rcTime', '#rcStart', '#rcClear', '#rcAgain', '#rcShowWinners'].forEach(s => { $(s).disabled = !on; }); $('#rcWinners').querySelectorAll('.rc-del').forEach(b => { b.disabled = !on; }); }
+  // The words over the field; doom: in the Avengers: Doomsday lettering ("Avengers…", "Assemble!").
+  function msg(text, small, doom){
+    const m = $('#rcMsg');
+    m.replaceChildren(); if (text) m.appendChild(el('span', '', text));
+    m.classList.toggle('small', !!small); m.classList.toggle('doom', !!doom); m.hidden = !text;
+  }
+  function clock(s){
+    $('#rcClock').textContent = Math.max(0, s).toFixed(1);
+    $('#rcClockBox').classList.toggle('end', phase === 'race' && s <= 5);
+  }
+
+  function item(text, sub, cls){ const li = el('li', cls || '', text); if (sub) li.appendChild(el('small', '', sub)); return li; }
+  const PLACES = ['Last place', '2nd to last', '3rd to last', '4th to last', '5th to last'];
+  function showSlow(list, note){
+    $('#rcSlow').replaceChildren(...(list.length
+      ? list.map((tu, i) => item(tu.g.name, PLACES[i] + (tu.g.company ? ' · ' + tu.g.company : '')))
+      : [item(note || 'Press Start race.', '', 'rc-none')]));
+  }
+  function showWinners(){
+    const list = winners();
+    $('#rcClear').hidden = !list.length;
+    $('#rcShowWinners').textContent = 'Winners' + (list.length ? ' (' + list.length + ')' : '');
+    $('#rcWinners').replaceChildren(...(list.length
+      ? list.map((w, i) => {
+          const li = item((i + 1) + '. ' + w.name, [w.company, new Date(w.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })].filter(Boolean).join(' · '));
+          const del = el('button', 'rc-del', '✕'); del.type = 'button'; del.dataset.i = i; del.title = 'Remove ' + w.name + ' from the winners'; del.disabled = isRacing();
+          li.appendChild(del); return li;
+        }).reverse()
+      : [item('No winners yet.', '', 'rc-none')]));
+  }
+
+  /* ---------- the cheering squad ---------- */
+
+  // How excited the squad is: a gentle bounce while waiting, wilder in the last 5 seconds, holding their breath
+  // during "And the slowest turtle is…", and a party for the winner.
+  function mood(){
+    if (phase === 'reveal') return { jump: 0, speed: 3, wave: 0, tense: true };
+    if (phase === 'done') return { jump: 1.8, speed: 2.3, wave: 1 };
+    if (phase === 'race') return steps > STEPS - 5 * HZ ? { jump: 1.5, speed: 2.8, wave: 1 } : { jump: 1, speed: 1.7, wave: .8 };
+    if (phase === 'count') return { jump: .7, speed: 1.4, wave: .7 };
+    return { jump: .35, speed: .8, wave: .5 };
+  }
+
+  // Now and then one of them shouts something (sometimes the name of the turtle in last place, or of the winner).
+  function cheer(slow){
+    shouts = shouts.filter(s => s.until > anim);
+    if (!geo || anim < nextShout || phase === 'reveal' || shouts.length >= 3) return;
+    const free = geo.heroes.filter(h => !shouts.some(s => s.hero === h));
+    if (!free.length) return;
+    const who = phase === 'done' ? winner : slow && slow[0], first = who ? String(who.g.name).split(/\s+/)[0] : '';
+    let text = pick(phase === 'done' ? CHEERS.done : phase === 'race' ? (steps > STEPS - 5 * HZ ? CHEERS.end : CHEERS.race) : CHEERS.idle);
+    if (first && rnd() < (phase === 'done' ? .5 : phase === 'race' ? .35 : 0)) text = pick(phase === 'done' ? CHEERS.won : CHEERS.named).replace('%', first);
+    shouts.push({ hero: pick(free), text: text, until: anim + 1.7 });
+    nextShout = anim + (phase === 'race' || phase === 'done' ? .45 + rnd() * .7 : 1.4 + rnd() * 1.6);
+  }
+
+  // The squad: the pictures from the RaceCheer file once they have loaded, otherwise our own drawn chibi heroes.
+  function drawStand(c){
+    if (!geo.heroes.length) return;   // no squad
+    const g = geo, m = mood(), base = g.standH - 6, pics = PICS.length && PICS.every(im => im.complete && im.naturalWidth);
+    const s = g.standH * (pics ? .84 : .72);
+    if (pics && !g.pics) g.pics = PICS.map(im => picSprite(im, s));   // scaled once for this size
+    for (const h of g.heroes) { if (pics) drawPic(c, h, base, s, m); else drawHero(c, h, base, s, m); }
+    c.fillStyle = '#aab5bb'; c.fillRect(0, g.standH - 9, g.W, 3);   // the rail in front of them
+    c.fillStyle = 'rgba(170,181,187,.7)';
+    for (let x = 20; x < g.W; x += 70) c.fillRect(x, g.standH - 9, 3, 9);
+    for (const sh of shouts) bubble(c, sh, base, s, pics ? s * g.pics[0].width / g.pics[0].height * .34 : .27 * s);
+  }
+
+  // A picture at the size it is drawn in the stand (scaling it every frame would cost time and look rougher).
+  function picSprite(im, s){
+    const ht = Math.round(s * geo.dpr), cv = document.createElement('canvas');
+    cv.height = ht; cv.width = Math.round(ht * im.naturalWidth / im.naturalHeight);
+    const c = cv.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, cv.width, cv.height);
+    return cv;
+  }
+
+  // A cheering character from a picture: bounces, wobbles and squashes a little like the drawn heroes (shaking while
+  // everyone waits for the name, jumping high for the winner); every other copy faces the other way.
+  function drawPic(c, h, base, s, m){
+    const g = geo, cv = g.pics[h.i % g.pics.length], w = s * cv.width / cv.height, t = anim;
+    const jump = m.jump * Math.abs(Math.sin(t * m.speed * Math.PI + h.ph)) * .1 * s;
+    const squash = m.jump ? 1 + .045 * Math.cos(t * m.speed * 2 * Math.PI + h.ph * 2) : 1;
+    const tilt = m.tense ? Math.sin(t * 40 + h.ph) * .025 : Math.sin(t * m.speed * Math.PI + h.ph + .8) * .08 * (m.wave + .2);
+    const flip = Math.floor(h.i / g.pics.length) % 2 ? -1 : 1;
+    c.save();
+    c.translate(h.x, base - jump); c.rotate(tilt); c.scale(flip / Math.sqrt(squash), squash);
+    c.drawImage(cv, -w / 2, -s, w, s);
+    c.restore();
+  }
+
+  // One chibi hero in sticker style (front view), feet on base, s high: a big round head (about half of the hero)
+  // that wobbles as they bounce, a little body with cape, belt and emblem, stubby arms up and waving (pom-poms or a
+  // flag) and stubby legs. Drawn twice: first a white sticker border round the whole figure, then the parts with dark
+  // outlines and simple shading. Big glossy eyes behind the mask; a worried little "o" while everyone waits for the
+  // name, and happy ^ ^ eyes for the winner.
+  function drawHero(c, h, base, s, m){
+    const u = s / 100, L = h.look, t = anim, R = 24 * u;
+    const jump = m.jump * Math.abs(Math.sin(t * m.speed * Math.PI + h.ph)) * 11 * u;
+    const shake = m.tense ? Math.sin(t * 40 + h.ph) * 1.2 * u : 0;
+    const x = h.x + shake, y = base - jump;
+    const wave = Math.sin(t * m.speed * 2 * Math.PI * .9 + h.ph) * .45 * m.wave;
+    const sway = Math.sin(t * m.speed * 3 + h.ph) * 3 * u;
+    const tilt = m.tense ? 0 : Math.sin(t * m.speed * Math.PI + h.ph + .8) * .12 * (m.wave + .2);
+    const happy = phase === 'done', INK = '#1d1410', OUT = Math.max(1.2, 2.2 * u), EDGE = Math.max(1.6, 3.2 * u);
+    const lift = m.tense ? [Math.PI * .7, Math.PI * .3] : [-Math.PI * .9 + wave, -Math.PI * .1 - wave];   // arms out to the sides
+    const arms = [[-12, lift[0]], [12, lift[1]]].map(([dx, a]) => {
+      const sx = x + dx * u, sy = y - 40 * u;
+      return { right: dx > 0, sx: sx, sy: sy, ex: sx + Math.cos(a) * 17 * u, ey: sy + Math.sin(a) * 17 * u };
+    });
+    const rr = (px, py, w, ht, r) => { if (c.roundRect) c.roundRect(px, py, w, ht, r); else c.rect(px, py, w, ht); };
+    for (const edge of [true, false]) {
+      c.save(); c.lineJoin = 'round'; c.lineCap = 'round';
+      // a filled part: white and wider for the sticker border, or its colour (plus shading) with a dark outline
+      const part = (path, fill, shading) => {
+        c.beginPath(); path();
+        if (edge) { c.strokeStyle = '#fff'; c.lineWidth = 2 * (OUT + EDGE); c.stroke(); c.fillStyle = '#fff'; c.fill(); return; }
+        c.fillStyle = fill; c.fill();
+        if (shading) { c.save(); c.clip(); shading(); c.restore(); c.beginPath(); path(); }
+        c.strokeStyle = INK; c.lineWidth = OUT; c.stroke();
+      };
+      const line = (x1, y1, x2, y2, w, color) => {   // an arm or a flag pole
+        c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2);
+        if (edge) { c.strokeStyle = '#fff'; c.lineWidth = w + 2 * (OUT + EDGE); c.stroke(); return; }
+        c.strokeStyle = INK; c.lineWidth = w + 2 * OUT; c.stroke();
+        c.strokeStyle = color; c.lineWidth = w; c.stroke();
+      };
+      const shadeFrom = x0 => () => { c.fillStyle = 'rgba(0,0,0,.17)'; c.fillRect(x0, y - 130 * u, 60 * u, 150 * u); };   // the right side in shadow
+      const gloss = () => { c.fillStyle = 'rgba(255,255,255,.3)'; c.beginPath(); c.ellipse(-R * .4, -R * .66, R * .3, R * .13, -.5, 0, Math.PI * 2); c.fill(); };
+      // cape
+      part(() => {
+        c.moveTo(x - 11 * u, y - 44 * u); c.lineTo(x + 11 * u, y - 44 * u);
+        c.quadraticCurveTo(x + 20 * u + sway, y - 22 * u, x + 18 * u + sway, y - 7 * u); c.lineTo(x - 18 * u + sway, y - 7 * u);
+        c.quadraticCurveTo(x - 20 * u + sway, y - 22 * u, x - 11 * u, y - 44 * u); c.closePath();
+      }, shade(L.cape, -.1));
+      // stubby legs and round boots
+      [-10, 2].forEach(dx => part(() => rr(x + dx * u, y - 22 * u, 8 * u, 15 * u, 3 * u), L.legs));
+      [-6.5, 6.5].forEach(dx => part(() => c.ellipse(x + dx * u, y - 4.5 * u, 6.5 * u, 4.8 * u, 0, 0, Math.PI * 2), L.trim, shadeFrom(x + (dx + 1.5) * u)));
+      // arms (behind the body), with pom-poms, a flag or gloves
+      for (const a of arms) {
+        line(a.sx, a.sy, a.ex, a.ey, 8 * u, L.suit);
+        if (L.flag && a.right && !m.tense) {
+          const f = Math.sin(t * 9 + h.ph) * 3 * u;
+          line(a.ex, a.ey, a.ex, a.ey - 28 * u, 2 * u, '#e8e2d0');
+          part(() => { c.moveTo(a.ex, a.ey - 28 * u); c.lineTo(a.ex + 18 * u, a.ey - 23 * u + f); c.lineTo(a.ex, a.ey - 17 * u); c.closePath(); }, L.flag);
+        }
+        if (L.pom && !m.tense) {
+          const pom = () => {
+            for (let i = 0; i < 7; i++) {
+              const b = i / 7 * Math.PI * 2 + t * 6, px = a.ex + Math.cos(b) * 4 * u, py = a.ey + Math.sin(b) * 4 * u;
+              c.moveTo(px + 3.8 * u, py); c.arc(px, py, 3.8 * u, 0, Math.PI * 2);
+            }
+          };
+          if (edge) part(pom);
+          else {   // outlined only round the outside: a double-width outline, then the colour over its inner half
+            c.beginPath(); pom(); c.strokeStyle = INK; c.lineWidth = OUT * 2; c.stroke(); c.fillStyle = L.pom; c.fill();
+          }
+        } else part(() => c.arc(a.ex, a.ey, 4.8 * u, 0, Math.PI * 2), L.trim);
+      }
+      // the little body: suit, belt and emblem
+      part(() => rr(x - 13 * u, y - 46 * u, 26 * u, 28 * u, 10 * u), L.suit, shadeFrom(x + 5 * u));
+      if (!edge) {
+        c.fillStyle = L.trim; c.fillRect(x - 13 * u + OUT / 2, y - 25 * u, 26 * u - OUT, 4 * u);
+        part(() => c.arc(x, y - 35 * u, 6.5 * u, 0, Math.PI * 2), L.trim);
+        c.fillStyle = L.suit;
+        if (L.mark === 'bolt') {
+          c.beginPath(); [[1.2, -4.8], [-2.8, .8], [-.2, .8], [-1.2, 4.8], [2.8, -.8], [.2, -.8]].forEach(([px, py], i) => c[i ? 'lineTo' : 'moveTo'](x + px * u, y - 35 * u + py * u));
+          c.closePath(); c.fill();
+        } else { c.font = '700 ' + (7 * u) + 'px Oswald, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('★', x, y - 34.6 * u); }
+      }
+      // the big head (shaded at the bottom right)
+      c.save(); c.translate(x, y - 70 * u); c.rotate(tilt);
+      part(() => c.arc(0, 0, R, 0, Math.PI * 2), h.skin, () => {
+        c.fillStyle = 'rgba(120,50,20,.17)'; c.beginPath(); c.arc(0, 0, R * 1.3, 0, Math.PI * 2); c.arc(-R * .26, -R * .22, R * 1.03, 0, Math.PI * 2, true); c.fill();
+      });
+      if (!edge) {
+        part(() => rr(-R * .92, -5 * u, R * 1.84, 14 * u, 7 * u), L.mask);   // the mask
+        [-8.5, 8.5].forEach(d => {
+          const ex = d * u;
+          if (happy) {   // ^ ^
+            c.beginPath(); c.arc(ex, 5 * u, 4.2 * u, Math.PI * 1.15, Math.PI * 1.85);
+            c.strokeStyle = '#fff'; c.lineWidth = 3.6 * u; c.stroke(); c.strokeStyle = INK; c.lineWidth = 1.8 * u; c.stroke();
+            return;
+          }
+          const look = m.tense ? -1.5 * u : 0;   // waiting for the name: eyes up
+          c.beginPath(); c.ellipse(ex, 3 * u, 6 * u, 7 * u, 0, 0, Math.PI * 2); c.fillStyle = '#fff'; c.fill();
+          c.strokeStyle = INK; c.lineWidth = OUT * .7; c.stroke();
+          c.beginPath(); c.ellipse(ex, 4 * u + look, 4.6 * u, 5.6 * u, 0, 0, Math.PI * 2); c.fillStyle = h.eye; c.fill();
+          c.beginPath(); c.ellipse(ex, 4.6 * u + look, 2.6 * u, 3.3 * u, 0, 0, Math.PI * 2); c.fillStyle = '#140c08'; c.fill();
+          c.fillStyle = '#fff';
+          c.beginPath(); c.arc(ex - 1.9 * u, 1.6 * u + look, 2.1 * u, 0, Math.PI * 2); c.fill();
+          c.beginPath(); c.arc(ex + 1.8 * u, 6.6 * u + look, 1 * u, 0, Math.PI * 2); c.fill();
+        });
+      }
+      if (L.helm) {   // a little helmet with a fin and round ear pieces
+        part(() => { c.arc(0, 0, R + .6 * u, Math.PI, Math.PI * 2); c.lineTo(R + .6 * u, -5 * u); c.lineTo(-R - .6 * u, -5 * u); c.closePath(); }, L.suit, gloss);
+        part(() => { c.moveTo(-4 * u, -R + 1 * u); c.lineTo(0, -R - 9 * u); c.lineTo(4 * u, -R + 1 * u); c.closePath(); }, L.trim);
+        [-1, 1].forEach(d => part(() => c.arc(d * R, -2 * u, 4 * u, 0, Math.PI * 2), L.trim));
+      } else {   // hair with bangs, and a tuft on top
+        part(() => {
+          c.arc(0, -1 * u, R + 1 * u, Math.PI * .98, Math.PI * 2.02);
+          c.quadraticCurveTo(R * .72, -R * .2, R * .46, -R * .42);
+          c.quadraticCurveTo(R * .3, -R * .2, 0, -R * .42);
+          c.quadraticCurveTo(-R * .3, -R * .2, -R * .46, -R * .42);
+          c.quadraticCurveTo(-R * .72, -R * .2, -R - 1 * u, -1 * u);
+          c.closePath();
+        }, L.hair, gloss);
+        part(() => { c.moveTo(-2 * u, -R); c.quadraticCurveTo(2 * u, -R - 11 * u, 9 * u, -R - 7 * u); c.quadraticCurveTo(3 * u, -R - 5 * u, 3 * u, -R + 1 * u); c.closePath(); }, L.hair);
+      }
+      if (!edge) {
+        c.fillStyle = 'rgba(255,110,110,.5)';   // rosy cheeks
+        [-1, 1].forEach(d => { c.beginPath(); c.ellipse(d * 15.5 * u, 13 * u, 4 * u, 2.4 * u, 0, 0, Math.PI * 2); c.fill(); });
+        const mr = (happy ? 6 : 4.5) * u;
+        c.beginPath();
+        if (m.tense) c.arc(0, 15 * u, 2.4 * u, 0, Math.PI * 2);   // a worried little "o"
+        else { c.moveTo(-mr, 13 * u); c.arc(0, 13 * u, mr, 0, Math.PI); c.closePath(); }
+        c.fillStyle = '#7a2418'; c.fill(); c.strokeStyle = INK; c.lineWidth = OUT * .7; c.stroke();
+        if (!m.tense) { c.beginPath(); c.ellipse(0, 13 * u + mr * .62, mr * .5, mr * .28, 0, 0, Math.PI * 2); c.fillStyle = '#e06a6a'; c.fill(); }   // tongue
+      }
+      c.restore();
+      c.restore();
+    }
+  }
+
+  // a speech bubble beside a hero's head (side: how far from the middle of the hero)
+  function bubble(c, sh, base, s, side){
+    const g = geo, h = sh.hero, fs = Math.round(Math.max(11, Math.min(15, s * .18)));
+    c.font = '700 ' + fs + 'px Inter, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle';
+    const w = c.measureText(sh.text).width + 18, bh = fs + 12, left = h.x + side + w > g.W - 4;
+    const bx = left ? h.x - side - w : h.x + side, by = Math.max(3, base - s * 1.02);   // beside the big head
+    const tx = left ? bx + w - 6 : bx + 6;
+    const tail = () => { c.beginPath(); c.moveTo(tx, by + bh - 4); c.lineTo(tx + (left ? 10 : -10), by + bh + 6); c.lineTo(tx + (left ? -6 : 6), by + bh - 2); c.closePath(); };
+    c.strokeStyle = '#1d1410'; c.lineWidth = 3; c.lineJoin = 'round';   // outlined like the stickers (the fill then covers the inner half)
+    round(c, bx, by, w, bh, bh / 2); c.stroke(); tail(); c.stroke();
+    c.fillStyle = '#fffbe9';
+    round(c, bx, by, w, bh, bh / 2); c.fill(); tail(); c.fill();
+    c.fillStyle = '#03140a'; c.fillText(sh.text, bx + 9, by + bh / 2 + 1);
+  }
+
+  // confetti for the winner
+  function party(){
+    if (!geo) return;
+    for (let i = 0; i < 220; i++) confetti.push({ x: rnd() * geo.W, y: -rnd() * 220, vx: (rnd() - .5) * 60, vy: 40 + rnd() * 120, a: rnd() * 6.28,
+      va: (rnd() - .5) * 12, w: 5 + rnd() * 6, h: 3 + rnd() * 4, color: CONFETTI[i % CONFETTI.length], life: 4 + rnd() * 2.5 });
+  }
+  function confettiStep(dt){
+    if (!confetti.length || !geo) return;
+    for (const p of confetti) { p.vy += 60 * dt; p.vx += Math.sin(anim * 3 + p.a) * 20 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.a += p.va * dt; p.life -= dt; }
+    confetti = confetti.filter(p => p.life > 0 && p.y < geo.H + 20);
+  }
+  function drawConfetti(c){
+    for (const p of confetti) {
+      c.save(); c.globalAlpha = Math.min(1, p.life); c.translate(p.x, p.y); c.rotate(p.a);
+      c.fillStyle = p.color; c.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); c.restore();
+    }
+  }
+
+  /* ---------- drawing ---------- */
+
+  // Bigger screens (a 2K or 4K monitor): the whole race grows with the screen, so it looks as it does on a 1920 x 1080
+  // screen, only bigger, and the pictures are drawn at the screen's own sharpness. Never smaller than it is.
+  let zoom = 1;
+  function fitScreen(){
+    const z = Math.max(1, Math.min(3, innerWidth / 1920, innerHeight / 940));
+    if (Math.abs(z - zoom) < .01) return false;
+    zoom = z; $('#race').style.zoom = z > 1 ? z.toFixed(3) : '';
+    return true;
+  }
+  function sharpness(){ return Math.min(2.5, Math.min(2, window.devicePixelRatio || 1) * zoom); }   // canvas pixels per CSS pixel
+
+  // Sizes for the field as it is now on screen (again after every resize): the stand on top, the track below it.
+  function layout(){
+    const box = $('#rcField'), W = box.clientWidth, H = box.clientHeight;
+    if (!W || !H) { geo = null; return; }
+    const dpr = sharpness(), n = Math.max(1, turtles.length), pad = 14;
+    const standH = SQUAD ? Math.round(Math.max(64, Math.min(120, H * .16))) : 0, top = standH + pad, areaH = H - standH - 2 * pad;
+    // The side 2D view: the sky down to the horizon, a strip of far floor, then the track: a lane per turtle stacked
+    // from the back (top) to the front, the ones further back a little smaller. Too many for lanes: one big field.
+    let F = null;
+    if (flat) {
+      const hor = Math.round(H * .26), ftop = Math.round(hor + (H - hor) * .1), bot = H - 6, rowH = (bot - ftop) / n, rows = rowH >= 16;
+      F = { hor: hor, top: ftop, bot: bot, rowH: rowH, lanes: rows, fs: Math.round(Math.max(10, Math.min(18, rowH * .55))),
+        base: rows ? Math.min(150, rowH * 2.2) : Math.max(16, Math.min(60, Math.sqrt(W * (bot - ftop) / n) * .9)) };   // a front turtle's height
+    }
+    const lanes = F ? F.lanes : n <= LANES_UP_TO && areaH / n >= LANE_MIN, laneH = areaH / n;
+    const size = F ? F.base * .6 : lanes ? Math.min(64, laneH * .8) : Math.max(12, Math.min(34, Math.sqrt(areaH * W / n) * .42));
+    const tw = F ? F.base * .9 : size * 1.6;   // classic: a turtle is 1.6 times as wide as it is high
+    const c = $('#rcCanvas').getContext('2d');
+    // every turtle's name: in lanes a tag that rides behind it, in a crowd a small tag over it
+    const nameFs = F ? F.fs : Math.round(Math.max(10, Math.min(20, laneH * .5))), smallFs = Math.round(Math.max(9, Math.min(12, size * .5)));
+    let nameW = 0;
+    const riding = lanes && !space;   // lanes (classic, side 2D): the name rides behind its turtle; otherwise a tag over it
+    c.font = '600 ' + (riding ? nameFs : smallFs) + 'px Inter, sans-serif';
+    turtles.forEach(tu => {
+      tu.label = fit(c, tu.g.name, riding ? Math.min(250, W * .2) : 150);
+      tu.lw = c.measureText(tu.label).width;
+      nameW = Math.max(nameW, tu.lw);
+    });
+    nameW = lanes ? Math.ceil(nameW) + 14 : 0;
+    const startX = lanes ? 14 + nameW + 8 + tw : Math.max(18 + tw, Math.min(W * .16, 18 + tw * 6));   // room to wait
+    const count = Math.max(4, Math.min(12, Math.floor(W / 120)));
+    geo = { W: W, H: H, dpr: dpr, n: n, pad: pad, standH: standH, top: top, areaH: areaH, lanes: lanes, laneH: laneH, size: size, tw: tw,
+      nameFs: nameFs, smallFs: smallFs, startX: startX, crowd: lanes ? 0 : startX - tw - 14,
+      // the view: px per race unit, and where it starts (the start line at startX on screen)
+      left: 16, scale: (W - 32) / VIEW, cam0: -(startX - 16) / ((W - 32) / VIEW),
+      heroes: !SQUAD ? [] : Array.from({ length: count }, (_, i) => ({ i: i, x: (i + .5) * W / count, look: HEROES[i % HEROES.length], skin: SKINS[(i * 3) % SKINS.length], eye: EYES[(i * 2) % EYES.length], ph: rnd() * 6.28 })),
+      flat: F, TW: Math.ceil(W / STRIPE) * STRIPE };   // the grass strip: a whole number of mowing stripes, at least as wide as the field
+    shouts = [];
+    const cv = $('#rcCanvas');
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    trackPic();
+    if (space) { Race3D.resize(W, H, dpr); Race3D.setup({ n: turtles.length, lanes: lanes, shells: SHELLS, turtles: turtles }); }
+  }
+
+  function shade(hex, p){   // p > 0 lighter, p < 0 darker
+    const n = parseInt(hex.slice(1), 16), m = v => Math.round(p > 0 ? v + (255 - v) * p : v * (1 + p));
+    return 'rgb(' + m(n >> 16) + ',' + m(n >> 8 & 255) + ',' + m(n & 255) + ')';
+  }
+  function round(c, x, y, w, h, r){ c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); }
+
+  // The field as pictures made once per size: the stand (with bunting) on top; the grass as one long strip (mowing
+  // stripes and tufts) that slides backward under the turtles while they race; and what stays put over it: the start
+  // line and the checkered finish line.
+  function trackPic(){
+    const g = geo, h = g.H - g.standH, P = STRIPE;
+    const pic = (w, ht, paint) => {
+      const cv = document.createElement('canvas');
+      cv.width = Math.ceil(w * g.dpr); cv.height = Math.ceil(ht * g.dpr);
+      const c = cv.getContext('2d'); c.scale(g.dpr, g.dpr); paint(c); return cv;
+    };
+    track = pic(g.W, g.standH, c => {
+      const st = c.createLinearGradient(0, 0, 0, g.standH); st.addColorStop(0, space ? '#020604' : '#040a07'); st.addColorStop(1, space ? '#0a1a12' : '#0c1d14');
+      c.fillStyle = st; c.fillRect(0, 0, g.W, g.standH);
+      c.fillStyle = 'rgba(255,255,255,.045)';
+      for (let i = 1; i <= 3; i++) c.fillRect(0, Math.round(g.standH * i / 4), g.W, 3);   // the stand's rows
+      const flags = ['#2fe08a', '#aab5bb', '#1f7a45', '#e3eaed'];
+      c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, 3); c.lineTo(g.W, 3); c.stroke();
+      for (let x = 0, i = 0; x < g.W; x += 26, i++) { c.beginPath(); c.moveTo(x + 3, 3); c.lineTo(x + 23, 3); c.lineTo(x + 13, 17); c.closePath(); c.fillStyle = flags[i % flags.length]; c.fill(); }
+    });
+    tile = pic(g.TW, h, c => {
+      const tiles = window.raceTiles && window.raceTiles(), pat = tiles && c.createPattern(tiles.color, 'repeat');
+      if (pat) { pat.setTransform(new DOMMatrix().scale(P / tiles.size)); c.fillStyle = pat; } else c.fillStyle = '#0c2216';
+      c.fillRect(0, 0, g.TW, h);
+    });
+    const label = (c, t, x) => { c.font = '600 12px Oswald, sans-serif'; c.fillStyle = 'rgba(255,255,255,.8)'; c.textBaseline = 'middle'; c.save(); c.translate(x, 10); c.rotate(Math.PI / 2); c.fillText(t, 0, 0); c.restore(); };
+    sheen = pic(g.W, h, c => {   // the glaze reflecting the lights overhead (stays put while the floor slides)
+      [[.2, .25, .5, .3, .13], [.62, .15, .32, .18, .1], [.85, .7, .4, .25, .07]].forEach(([x, y, rx, ry, a]) => {
+        c.save(); c.translate(g.W * x, h * y); c.scale(g.W * rx, h * ry);
+        const gr = c.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, 'rgba(220,255,240,' + a + ')'); gr.addColorStop(1, 'rgba(220,255,240,0)');
+        c.fillStyle = gr; c.beginPath(); c.arc(0, 0, 1, 0, 7); c.fill(); c.restore();
+      });
+      const v = c.createLinearGradient(0, 0, 0, h); v.addColorStop(0, 'rgba(0,0,0,.25)'); v.addColorStop(.3, 'rgba(0,0,0,0)'); v.addColorStop(.75, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.35)');
+      c.fillStyle = v; c.fillRect(0, 0, g.W, h);
+    });
+    pen = pic(g.startX + 24, h, c => {
+      c.fillStyle = 'rgba(0,0,0,.16)'; c.fillRect(0, 0, g.startX - 2, h);   // behind the start line
+      c.fillStyle = 'rgba(255,255,255,.85)'; c.fillRect(g.startX - 1.5, 0, 3, h);
+    });
+    if (g.flat) flatScenery();
+    fin = pic(40, h, c => {
+      const sq = 7;
+      for (let y = 0, r = 0; y < h; y += sq, r++) for (let k = 0; k < 2; k++) { c.fillStyle = (r + k) % 2 ? '#151515' : '#f4f4f4'; c.fillRect(k * sq, y, sq, sq); }
+      label(c, 'FINISH', 26);
+    });
+  }
+
+  // The side 2D view's scenery: the sky (with an emerald glow at the horizon, stars and two planets), a far ridge, and
+  // the floor: the cracked tiles seen at an angle (tiles further back look shallower, the far floor fades into the
+  // dark). Fixed random numbers, so it looks the same every time.
+  function flatScenery(){
+    const g = geo, F = g.flat, W = g.W;
+    let sd = 88;
+    const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    const canvas = (w, h) => { const cv = document.createElement('canvas'); cv.width = Math.ceil(w); cv.height = Math.ceil(h); return cv; };
+    F.sky = canvas(W, F.hor + 1);
+    const c = F.sky.getContext('2d'), gr = c.createLinearGradient(0, 0, 0, F.hor);
+    gr.addColorStop(0, '#010402'); gr.addColorStop(.6, '#05140c'); gr.addColorStop(1, '#0e3020');
+    c.fillStyle = gr; c.fillRect(0, 0, W, F.hor + 1);
+    for (let i = 0; i < 9; i++) {   // the nebula
+      const x = r() * W, y = r() * F.hor * .8, rad = (60 + r() * 200) * Math.max(.6, F.hor / 220), ng = c.createRadialGradient(x, y, 0, x, y, rad);
+      ng.addColorStop(0, 'rgba(' + ['31,150,90', '20,110,80', '60,200,140'][i % 3] + ',' + (.08 + r() * .1) + ')'); ng.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = ng; c.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+    const glow = c.createLinearGradient(0, F.hor * .55, 0, F.hor); glow.addColorStop(0, 'rgba(47,224,138,0)'); glow.addColorStop(1, 'rgba(47,224,138,.22)');
+    c.fillStyle = glow; c.fillRect(0, F.hor * .55, W, F.hor * .45 + 1);
+    F.stars = Array.from({ length: Math.round(W * F.hor / 2200) }, () => ({ x: r() * W, y: r() * F.hor * .92, s: r() < .1 ? 2 : 1, a: .25 + r() * .6 }));
+    const planet = (rad, a, b, ring) => {   // a banded planet, lit from the upper left
+      const cv = canvas(rad * 4, rad * 4), p = cv.getContext('2d'), m = rad * 2;
+      if (ring) { p.save(); p.translate(m, m); p.rotate(-.35); p.scale(1, .28); p.beginPath(); p.arc(0, 0, rad * 1.9, Math.PI, Math.PI * 2); p.lineWidth = rad * .28; p.strokeStyle = ring; p.stroke(); p.restore(); }
+      p.save(); p.beginPath(); p.arc(m, m, rad, 0, Math.PI * 2); p.clip();
+      p.fillStyle = a; p.fillRect(0, 0, rad * 4, rad * 4);
+      for (let y = m - rad; y < m + rad; y += rad * .22) { p.fillStyle = r() < .5 ? b : 'rgba(255,255,255,.08)'; p.fillRect(0, y, rad * 4, rad * (.06 + r() * .1)); }
+      const sh = p.createRadialGradient(m - rad * .45, m - rad * .45, rad * .1, m, m, rad * 1.1); sh.addColorStop(0, 'rgba(255,255,255,.18)'); sh.addColorStop(.6, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.6)');
+      p.fillStyle = sh; p.fillRect(0, 0, rad * 4, rad * 4); p.restore();
+      if (ring) { p.save(); p.translate(m, m); p.rotate(-.35); p.scale(1, .28); p.beginPath(); p.arc(0, 0, rad * 1.9, 0, Math.PI); p.lineWidth = rad * .28; p.strokeStyle = ring; p.stroke(); p.restore(); }
+      return cv;
+    };
+    F.planets = [{ x: W * .76, y: F.hor * .42, r: F.hor * .3, k: .05, img: planet(F.hor * .3, '#4f9a6c', 'rgba(20,60,38,.7)') },
+      { x: W * .2, y: F.hor * .3, r: F.hor * .13, k: .03, img: planet(F.hor * .13, '#9aa6ad', 'rgba(60,72,80,.6)', 'rgba(93,255,176,.45)') }];
+    F.ridge = { step: 36, h: Array.from({ length: 50 }, (_, i) => F.hor * (.05 + .07 * Math.abs(Math.sin(i * .7)) + .05 * r())) };
+    // the floor: each screen row takes a row of the tile pattern from further away the higher up it is
+    const tiles = window.raceTiles && window.raceTiles(), gh = g.H - F.hor, strip = canvas(g.TW, STRIPE);
+    const sc = strip.getContext('2d'), pat = tiles && sc.createPattern(tiles.color, 'repeat');
+    if (pat) { pat.setTransform(new DOMMatrix().scale(STRIPE / tiles.size)); sc.fillStyle = pat; } else sc.fillStyle = '#0c2216';
+    sc.fillRect(0, 0, g.TW, STRIPE);
+    floor = canvas(g.TW, gh);
+    const fc = floor.getContext('2d'), K = 1.6 * gh / .6;   // at the front a tile looks 40 px deep
+    for (let y = 0; y < gh; y++) {
+      const depth = 1 / (.4 + .6 * (y + .5) / gh), v = ((K * depth) % STRIPE + STRIPE) % STRIPE;
+      fc.drawImage(strip, 0, v, g.TW, 1, 0, y, g.TW, 1);
+    }
+    const fog = fc.createLinearGradient(0, 0, 0, gh); fog.addColorStop(0, 'rgba(2,6,4,.92)'); fog.addColorStop(Math.min(.6, (F.top - F.hor) * 1.8 / gh), 'rgba(2,6,4,0)');
+    fog.addColorStop(.85, 'rgba(2,6,4,0)'); fog.addColorStop(1, 'rgba(2,6,4,.35)');
+    fc.fillStyle = fog; fc.fillRect(0, 0, g.TW, gh);
+  }
+
+  // The side 2D view for this frame: sky and ridge (sliding a little as the view moves, the far ones least), the
+  // floor, the lanes, the rail along the back with the START and FINISH signs, then the turtles from the back lane to
+  // the front one, and their names.
+  function drawFlat(c, slow, lastOne){
+    const g = geo, F = g.flat, W = g.W, sx = cam * g.scale, snap = v => Math.round(v);
+    c.drawImage(F.sky, 0, 0, W, F.hor + 1);
+    c.fillStyle = '#e8fff2';
+    for (const st of F.stars) { c.globalAlpha = st.a; c.fillRect(((st.x - sx * .02) % W + W) % W, st.y, st.s, st.s); }
+    c.globalAlpha = 1;
+    for (const p of F.planets) { const span = W * 1.5, x = ((p.x - sx * p.k) % span + span) % span - W * .25; c.drawImage(p.img, x - p.r * 2, p.y - p.r * 2, p.r * 4, p.r * 4); }
+    const R = F.ridge, P = R.step * R.h.length, off = ((sx * .25) % P + P) % P;
+    c.beginPath(); c.moveTo(-off, F.hor + 2);
+    for (let x0 = -off; x0 < W + P; x0 += P) for (let j = 0; j <= R.h.length; j++) c.lineTo(x0 + j * R.step, F.hor - R.h[j % R.h.length]);
+    c.lineTo(W + P, F.hor + 2); c.closePath(); c.fillStyle = '#061a10'; c.fill();
+    c.lineWidth = 1.2; c.strokeStyle = 'rgba(95,242,166,.3)'; c.stroke();
+    const gh = g.H - F.hor, fo = snap(((sx % g.TW) + g.TW) % g.TW), first = Math.min(W, g.TW - fo);
+    c.drawImage(floor, fo, 0, first, gh, 0, F.hor, first, gh);
+    if (first < W) c.drawImage(floor, 0, 0, W - first, gh, first, F.hor, W - first, gh);
+    c.fillStyle = 'rgba(95,242,166,.45)'; c.fillRect(0, F.hor - 1, W, 1.5);   // the horizon
+    if (F.lanes) {
+      if (lastOne) { c.fillStyle = 'rgba(95,242,166,.1)'; c.fillRect(0, F.top + F.rowH * lastOne.slot, W, F.rowH); }
+      c.strokeStyle = 'rgba(95,242,166,.2)'; c.lineWidth = 1; c.setLineDash([18, 12]); c.lineDashOffset = sx % 30;
+      c.beginPath();
+      for (let k = 1; k < g.n; k++) { const y = Math.round(F.top + F.rowH * k) + .5; c.moveTo(0, y); c.lineTo(W, y); }
+      c.stroke(); c.setLineDash([]);
+    }
+    // the rail along the back: steel posts and bar, with an emerald neon strip
+    const ph = Math.max(10, Math.min(34, F.base * .3)), po = ((sx % 150) + 150) % 150;
+    flatAds(c, sx, F.top - ph);   // the partners' boards behind it
+    c.fillStyle = '#7f8b91';
+    for (let x = -po; x < W; x += 150) c.fillRect(snap(x), F.top - ph, 4, ph);
+    c.fillStyle = '#aab5bb'; c.fillRect(0, F.top - ph, W, 3);
+    c.fillStyle = 'rgba(47,224,138,.85)'; c.fillRect(0, F.top - ph * .45, W, 2);
+    const x0 = snap(toX(0)), xf = goal === Infinity ? Infinity : snap(toX(goal));
+    if (x0 > -60 && x0 < W + 60) { c.fillStyle = 'rgba(255,255,255,.88)'; c.fillRect(x0 - 1.5, F.top, 3, g.H - F.top); }
+    if (xf > -60 && xf < W + 60) {
+      const sq = 7;
+      for (let y = F.top, rr = 0; y < g.H; y += sq, rr++) for (let k = 0; k < 2; k++) { c.fillStyle = (rr + k) % 2 ? '#151515' : '#f4f4f4'; c.fillRect(xf + k * sq, y, sq, sq); }
+      flatSign(c, xf + sq, F.top - ph, 'FINISH', true);
+    }
+    for (const tu of turtles) {   // the back lane first
+      const p = at(tu);
+      if (!p.vis) continue;
+      const mid = p.x - p.s * .45;
+      c.globalAlpha = phase === 'done' ? (tu === winner ? 1 : .35) : tu.x >= goal ? .55 : 1;
+      if (tu === lastOne) {   // the slowest: an emerald ring on the floor
+        c.beginPath(); c.ellipse(mid, p.gy, p.s * .5, p.s * .12, 0, 0, Math.PI * 2);
+        c.fillStyle = 'rgba(95,242,166,.2)'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = '#5ff2a6'; c.stroke();
+      }
+      const a = c.globalAlpha; c.globalAlpha = a * .3; c.fillStyle = '#000';
+      c.beginPath(); c.ellipse(mid, p.gy, p.s * .36, p.s * .065, 0, 0, Math.PI * 2); c.fill(); c.globalAlpha = a;
+      runner(c, tu, mid, p.gy, p.s, g.dpr);
+    }
+    c.globalAlpha = 1;
+    if (F.lanes) laneNames(c, lastOne); else tags(c, slow);
+  }
+  // a sign on a post above the rail at x
+  function flatSign(c, x, y, text, checker){
+    const fs = Math.round(Math.max(11, Math.min(18, geo.flat.base * .16))), w = fs * text.length * .78 + 22, h = fs + 14, top = y - h - 18;
+    c.fillStyle = '#7f8b91'; c.fillRect(x - 2, top + h, 4, y - top - h);
+    round(c, x - w / 2, top, w, h, 6); c.fillStyle = '#060d06'; c.fill(); c.lineWidth = 2; c.strokeStyle = checker ? '#e3eaed' : '#5ccb5f'; c.stroke();
+    if (checker) for (let i = 0; i < w - 8; i += 6) { c.fillStyle = (i / 6) % 2 ? '#151515' : '#f4f4f4'; c.fillRect(x - w / 2 + 4 + i, top + h - 6, 6, 3); }
+    c.font = '700 ' + fs + 'px Oswald, Anton, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.shadowColor = '#5ccb5f'; c.shadowBlur = 10; c.fillStyle = '#ffffff'; c.fillText(text, x, top + h / 2 - (checker ? 2 : 0));
+    c.shadowBlur = 0; c.textAlign = 'left';
+  }
+
+  // The partners' logos (the Sponsors file, the same ones as on the e-ticket) on LED boards standing along the far rail,
+  // like the boards round a real race track: a dark screen in a steel frame with an emerald neon edge, one logo each,
+  // the logos in turn, so every one of them is on screen at once. Each logo looks as big as the others (as on the
+  // ticket: a wide one lower, a compact one taller). Painted once, the first time the race opens; no logos, no boards.
+  // The 3D view stands them on the rail (Race3D); the 2D view draws them in a row along its rail (flatAds).
+  let adBoards = null;
+  function partnerBoards(){
+    if (adBoards || !window.sponsorImages) return;
+    adBoards = [];
+    sponsorImages().then(ims => {
+      ims = (ims || []).filter(im => im && im.naturalWidth && im.naturalHeight);
+      if (!ims.length) return;
+      const BW = 1024, BH = 320, m = 8, s = 14, roots = ims.map(im => Math.sqrt(im.naturalWidth / im.naturalHeight));
+      const k = Math.min(...roots.map(r => Math.min(BW * .8 / r, BH * .62 * r)));   // (the same size to the eye, all fitting)
+      adBoards = ims.map((im, i) => {
+        const cv = document.createElement('canvas'); cv.width = BW; cv.height = BH;
+        const c = cv.getContext('2d');
+        round(c, m, m, BW - 2 * m, BH - 2 * m, 26);   // the steel frame, lit from above
+        const fr = c.createLinearGradient(0, m, 0, BH - m); fr.addColorStop(0, '#c9d3d8'); fr.addColorStop(.5, '#7f8b91'); fr.addColorStop(1, '#4c575c');
+        c.fillStyle = fr; c.fill();
+        const x0 = m + s, y0 = m + s, w = BW - 2 * x0, h = BH - 2 * y0;
+        round(c, x0, y0, w, h, 16);   // the screen
+        const bg = c.createLinearGradient(0, y0, 0, y0 + h); bg.addColorStop(0, '#0f2a1c'); bg.addColorStop(1, '#030d08');
+        c.fillStyle = bg; c.fill();
+        c.save(); c.clip();
+        const gl = c.createRadialGradient(BW / 2, BH / 2, 0, BW / 2, BH / 2, BW * .42);   // a soft light behind the logo
+        gl.addColorStop(0, 'rgba(150,255,200,.13)'); gl.addColorStop(1, 'rgba(150,255,200,0)');
+        c.fillStyle = gl; c.fillRect(x0, y0, w, h);
+        c.fillStyle = 'rgba(255,255,255,.035)';
+        for (let y = y0; y < y0 + h; y += 6) c.fillRect(x0, y, w, 2);   // the LED rows
+        const lw = k * roots[i], lh = k / roots[i];
+        c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 12;
+        c.drawImage(im, (BW - lw) / 2, (BH - lh) / 2, lw, lh);
+        c.shadowBlur = 0;
+        const gloss = c.createLinearGradient(0, y0, 0, y0 + h * .45); gloss.addColorStop(0, 'rgba(255,255,255,.09)'); gloss.addColorStop(1, 'rgba(255,255,255,0)');
+        c.fillStyle = gloss; c.fillRect(x0, y0, w, h * .45);   // the glass
+        c.restore();
+        round(c, x0 + 4, y0 + 4, w - 8, h - 8, 13);   // the neon edge
+        c.lineWidth = 4; c.strokeStyle = '#2fe08a'; c.shadowColor = '#2fe08a'; c.shadowBlur = 16; c.stroke(); c.shadowBlur = 0;
+        return cv;
+      });
+      if (window.Race3D) Race3D.ads(adBoards);
+      if (geo && geo.flat) geo.flat.ads = null;   // (the 2D view makes its row again)
+    });
+  }
+  // The 2D view's boards: a row on the rail (its foot hidden behind the bar), made once per size, sliding along with
+  // the floor.
+  function flatAds(c, sx, railTop){
+    const F = geo.flat;
+    if (!adBoards || !adBoards.length) return;
+    if (!F.ads) {
+      const bh = Math.round(Math.max(22, Math.min(110, railTop * .42))), bw = Math.round(bh * adBoards[0].width / adBoards[0].height), pitch = Math.round(bw * 1.06);
+      const d = geo.dpr, cv = document.createElement('canvas'), x = cv.getContext('2d');
+      cv.width = Math.ceil(pitch * adBoards.length * d); cv.height = Math.ceil(bh * d);
+      x.imageSmoothingQuality = 'high'; x.scale(d, d);
+      adBoards.forEach((b, i) => x.drawImage(b, i * pitch + (pitch - bw) / 2, 0, bw, bh));
+      F.ads = { cv: cv, w: pitch * adBoards.length, h: bh };
+    }
+    const A = F.ads, off = ((sx % A.w) + A.w) % A.w, y = Math.round(railTop - A.h + 3);
+    for (let x = -off; x < geo.W; x += A.w) c.drawImage(A.cv, x, y, A.w, A.h);
+  }
+
+  // The ground for this frame, where the view is now: the grass strip (in two pieces where it wraps round), the dashed
+  // lane lines, the start line (sliding away once the view moves on) and the finish line (once it is near).
+  function ground(c){
+    const g = geo, h = g.H - g.standH, d = g.dpr, sx = cam * g.scale, snap = v => Math.round(v * d) / d;
+    const off = snap(((sx % g.TW) + g.TW) % g.TW), first = Math.min(g.W, g.TW - off);
+    c.drawImage(tile, off * d, 0, first * d, h * d, 0, g.standH, first, h);
+    if (first < g.W) c.drawImage(tile, 0, 0, (g.W - first) * d, h * d, first, g.standH, g.W - first, h);
+    c.drawImage(sheen, 0, g.standH, g.W, h);
+    if (g.lanes) {
+      c.strokeStyle = 'rgba(95,242,166,.22)'; c.lineWidth = 1; c.setLineDash([18, 12]); c.lineDashOffset = sx % 30;
+      c.beginPath();
+      for (let i = 1; i < g.n; i++) { const y = Math.round(g.top + i * g.laneH) + .5; c.moveTo(0, y); c.lineTo(g.W, y); }
+      c.stroke(); c.setLineDash([]);
+    }
+    const x0 = snap(toX(0)), xf = snap(toX(goal));
+    if (x0 + 24 > 0) c.drawImage(pen, x0 - g.startX, g.standH, pen.width / d, pen.height / d);
+    if (xf < g.W && xf + 40 > 0) c.drawImage(fin, xf, g.standH, fin.width / d, fin.height / d);
+  }
+  const toX = x => geo.left + (x - cam) * geo.scale;   // a point of the course on screen
+
+  // how far back a crowd still stands: all the way before GO, gone 2 s after it
+  function waiting(){ return phase === 'idle' || phase === 'count' ? 1 : phase === 'race' ? Math.max(0, 1 - steps / SURGE) : 0; }
+  function at(tu){
+    if (space) return !tu.p3 ? { x: -999, y: -999, s: 1, tw: 1.6, vis: false } : tu.lift ? Object.assign({}, tu.p3, { y: tu.p3.y - tu.lift }) : tu.p3;   // where the 3D view showed it (up, if flying)
+    if (flat) {   // side 2D: its lane (or place in the field), a little smaller further back; gy: where its feet are
+      const g = geo, F = g.flat, k = g.n > 1 ? tu.slot / (g.n - 1) : 1, h = F.base * (.78 + .22 * k);
+      const feet = F.lanes ? F.top + F.rowH * (tu.slot + .85) : F.top + h * .9 + k * (F.bot - F.top - h * .9);
+      const x = toX(tu.vx != null ? tu.vx : tu.x) - (g.crowd ? tu.back * g.crowd * waiting() : 0);
+      return { x: x, y: feet - h / 2, s: h, tw: h * .9, gy: feet, vis: x >= 0 && x - h <= g.W };
+    }
+    const g = geo, x = toX(tu.vx != null ? tu.vx : tu.x) - (g.crowd ? tu.back * g.crowd * waiting() : 0);
+    return { x: x,   // the nose
+      y: g.lanes ? g.top + (tu.slot + .5) * g.laneH : g.top + g.size / 2 + (g.n > 1 ? tu.slot / (g.n - 1) : .5) * (g.areaH - g.size),
+      s: g.size, tw: g.tw, vis: x >= 0 && x - g.tw <= g.W };
+  }
+  function fit(c, text, max){
+    if (c.measureText(text).width <= max) return text;
+    let lo = 0, hi = text.length;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (c.measureText(text.slice(0, mid) + '…').width <= max) lo = mid; else hi = mid - 1; }
+    return text.slice(0, lo) + '…';
+  }
+
+  // slow: the slowest turtles, slowest first (worked out here when not given)
+  function draw(slow){
+    const g = geo;
+    if (!g) return;
+    const c = $('#rcCanvas').getContext('2d');
+    c.setTransform(g.dpr, 0, 0, g.dpr, 0, 0);
+    c.globalAlpha = 1; c.textAlign = 'left';
+    if (!slow) slow = phase === 'reveal' ? slowest(LABELS) : [];
+    if (phase === 'done') slow = winner ? [winner] : [];
+    const lastOne = turtles.length ? slow[0] : null;
+    if (space) {   // the 3D scene underneath; on top: the stand, names, confetti
+      c.clearRect(0, 0, g.W, g.H);
+      turtles.forEach(tu => { tu.show = shown(tu); });   // (shadows only for the turtles that are there)
+      Race3D.render({ turtles: turtles, goal: goal, phase: phase, waiting: waiting(), winner: winner, last: lastOne, since: finishedAt ? (performance.now() - finishedAt) / 1000 : 0 });
+      if (g.standH) c.drawImage(track, 0, 0, g.W, g.standH);
+      if (turtles.length) { if (side3D) runners(c); else naps(c); tags(c, slow); }
+    } else if (flat) drawFlat(c, slow, lastOne);
+    else {
+    if (g.standH) c.drawImage(track, 0, 0, g.W, g.standH);
+    ground(c);
+    if (turtles.length) {
+      if (lastOne && g.lanes) { c.fillStyle = 'rgba(95,242,166,.2)'; c.fillRect(0, g.top + lastOne.slot * g.laneH, g.W, g.laneH); }
+      if (lastOne) glow(c, lastOne);
+      for (const tu of turtles) {   // the ones past the finish fade (they're out of it); for the winner, all others do
+        if (tu === lastOne) continue;
+        c.globalAlpha = phase === 'done' ? .3 : tu.x >= goal ? .5 : 1;
+        pic(c, tu);
+      }
+      c.globalAlpha = 1;
+      if (lastOne) pic(c, lastOne);
+      if (g.lanes) laneNames(c, lastOne); else tags(c, slow);
+    }
+    }
+    drawSkills(c);   // the heroes' attacks between two turtles
+    drawStand(c);
+    drawConfetti(c);
+  }
+
+  // "z"s floating up from the napping turtles in the 3D views (the ones near enough to see)
+  function naps(c){
+    if (phase !== 'race') return;
+    const t = performance.now() / 1000;
+    c.textBaseline = 'alphabetic';
+    for (const tu of turtles) {
+      if (tu.f || !tu.p3 || !tu.p3.vis || tu.p3.s < 26 || tu.x >= goal) continue;
+      const p = tu.p3, fs = Math.round(p.s * .22);
+      for (let k = 0; k < 2; k++) {
+        const u = (t * .6 + k * .5 + tu.slot * .13) % 1;
+        c.globalAlpha = Math.sin(u * Math.PI) * .9;
+        c.font = '800 ' + Math.round(fs * (.7 + u * .6)) + 'px Inter, sans-serif'; c.fillStyle = '#e8fff2';
+        c.fillText('z', p.x - p.tw / 2 + p.s * (.18 + u * .25), p.y - p.s * (.45 + u * .5));
+      }
+    }
+    c.globalAlpha = 1;
+  }
+  // Which moment of the runner a turtle shows now: running (in step with how far it has gone), stopped and catching
+  // its breath, standing at the start (blinking now and then), or, for the winner, cheering. At time's up all the
+  // others pant.
+  function runnerFrame(tu){
+    const t = performance.now() / 1000, C = raceRunner.COUNT;
+    if (phase === 'done' && tu === winner) return ['cheer', Math.floor(t * 14) % C.cheer];
+    if (phase === 'reveal' || phase === 'done') {   // time's up: catching their breath, then a drink of water, then standing again
+      const e = (performance.now() - finishedAt) / 1000 - (tu.slot * .37) % .8;
+      if (e < 1.6) return ['tired', Math.floor(t * 19 + tu.slot * 1.7) % C.tired];
+      if (e < 5.2) return ['drink', drinkFrame(e - 1.6, 3.6, t)];
+      return ['idle', (t + tu.slot * .37) % 4.3 > 4.15 ? 1 : 0];
+    }
+    if (phase === 'race' && !tu.f) {   // stopped: panting, and on a longer stop a quick drink
+      const nt = tu.napT || 0;
+      if (nt < .55 || nt + tu.left < 1.3) return ['tired', Math.floor(t * 19 + tu.slot * 1.7) % C.tired];
+      return ['drink', drinkFrame(nt - .55, nt - .55 + tu.left, t)];
+    }
+    if (phase === 'race') return ['run', Math.floor(((tu.step / 2) % 1) * C.run)];
+    return ['idle', (t + tu.slot * .37) % 4.3 > 4.15 ? 1 : 0];
+  }
+  // Which drinking moment: raising the bottle (frames 0-2), gulping (3-6, round and round), lowering it at the end (7).
+  // e: seconds since it started drinking, dur: how long it drinks.
+  function drinkFrame(e, dur, t){
+    if (e > dur - .25) return 7;
+    if (e < .45) return Math.min(2, Math.floor(e / .15));
+    return 3 + Math.floor(t * 6) % 4;
+  }
+  // A turtle drawn standing at ground point x, y, h px tall (the frame is a little taller than the turtle)
+  function runner(c, tu, x, y, h, dpr, fxOff){
+    if (window.raceHeroes && raceHeroes.isHero(tu.shell)) {
+      if (phase === 'idle') return;   // (not in the field before Start)
+      const now = performance.now();
+      raceHeroes.render(c, tu, x, y, h, dpr, { t: now / 1000, phase: phase, sinceEnd: finishedAt ? (now - finishedAt) / 1000 : 0, win: tu === winner, intro: introAt(tu),
+        fxOff: !!fxOff, hps: side3D && Race3D.ready() ? Race3D.heights() / STRIDE : null, shout: shoutAt > 0 && now - shoutAt < 2600, crossed: tu.crossAt ? (now - tu.crossAt) / 1000 : null,
+        smash: phase === 'race' && !tu.f && tu.stopAt != null && !tu.crossAt ? smashes.get(tu.slot + ':' + tu.stopAt) || null : null,
+        knock: phase === 'race' && tu.knockT != null && tu.knockT < KNOCK_UP ? tu.knockT : null,
+        zap: phase === 'race' && tu.zapT != null && tu.zapT < ZAP_UP ? tu.zapT : null,
+        hit: phase === 'race' && tu.hitT != null ? { kind: tu.hitKind, t: tu.hitT, from: tu.hitFrom } : null });   // (turtle heights per stride on screen: Spider-Man's swings follow the ground)
+      return;
+    }
+    const R = raceRunner, [state, k] = runnerFrame(tu), fh = h / R.HEIGHT, fw = fh * R.ASPECT;
+    const img = R.frame(tu.shell, state, k, fh * dpr), left = x - fw * R.MID, top = y - fh * R.GROUND;
+    if (state === 'run' && tu.f > 1.5) R.speedLines(c, left, top, fw, fh, performance.now() / 1000);   // a spurt
+    c.drawImage(img, left, top, fw, fh);
+  }
+  function pic(c, tu){
+    const g = geo, p = at(tu);
+    if (shown(tu) <= 0) return;   // (not in the field yet)
+    if (p.x < 0 || p.x - g.tw > g.W) return;   // out of view
+    const h = g.size * 1.45, x = p.x - h * .45, y = p.y + g.size / 2;   // the nose at p.x
+    const a = c.globalAlpha; c.globalAlpha = a * .22; c.fillStyle = '#000';
+    c.beginPath(); c.ellipse(x, y - 1, h * .36, h * .045, 0, 0, Math.PI * 2); c.fill(); c.globalAlpha = a;   // its shadow
+    runner(c, tu, x, y, h, g.dpr);
+  }
+  // The side 3D view: every turtle drawn where the 3D scene puts it (far ones first), over the floor, its shadow and
+  // the ring round the slowest.
+  function runners(c){
+    const list = turtles.filter(tu => tu.p3 && tu.p3.vis).sort((a, b) => b.p3.d - a.p3.d);
+    const plain = detailLv >= 2 ? list.length - 70 : 0;   // (the lowest quality: effects only on the 70 nearest)
+    list.forEach((tu, i) => {
+      c.globalAlpha = phase === 'done' && tu !== winner ? .4 : phase === 'race' && tu.x >= goal ? .6 : 1;
+      runner(c, tu, tu.p3.gx, tu.p3.gy, tu.p3.s, geo.dpr, i < plain);
+    });
+    c.globalAlpha = 1;
+  }
+  function glow(c, tu){
+    const p = at(tu), x = p.x - p.tw / 2, r = Math.max(28, p.s * 1.5);
+    const gr = c.createRadialGradient(x, p.y, 0, x, p.y, r);
+    gr.addColorStop(0, 'rgba(166,224,112,.85)'); gr.addColorStop(1, 'rgba(166,224,112,0)');
+    c.fillStyle = gr; c.beginPath(); c.arc(x, p.y, r, 0, Math.PI * 2); c.fill();
+  }
+
+  // In lanes every turtle pulls its name behind it (the last one highlighted in emerald).
+  function laneNames(c, lastOne){
+    const g = geo, h = g.nameFs + 8;
+    c.font = '600 ' + g.nameFs + 'px Inter, sans-serif'; c.textBaseline = 'middle';
+    for (const tu of turtles) {
+      const p = at(tu), w = tu.lw + 14, x = p.x - p.tw - 6 - w, gold = tu === lastOne;
+      if (x > g.W || p.x < 0) continue;   // out of view
+      c.globalAlpha = gold ? 1 : phase === 'done' ? .45 : tu.x >= goal ? .55 : 1;
+      round(c, x, p.y - h / 2, w, h, h / 2); c.fillStyle = gold ? '#5ff2a6' : 'rgba(8,15,9,.6)'; c.fill();
+      c.fillStyle = gold ? '#03140a' : '#eef4ea'; c.fillText(tu.label, x + 7, p.y + 1);
+    }
+    c.globalAlpha = 1;
+    labelled = turtles.length;
+  }
+
+  // Name tags in a crowd. The slowest five always get big ones (the slowest highlighted); everyone else gets a small one
+  // where there is room, so in a big crowd all the stragglers and as many as fit in the pack carry their names.
+  // A tag never covers another: it moves up or down (the big ones with a line to their turtle). Which turtles get a
+  // small tag is worked out about 10 times a second (in between, the tags just move with their turtles), the big ones
+  // every frame.
+  function tags(c, slow){
+    const g = geo, room = grid(), big = [], small = [];
+    slow.forEach((tu, i) => {
+      const gold = i === 0, fs = gold ? 16 : 13;
+      c.font = '700 ' + fs + 'px Inter, sans-serif';
+      const text = fit(c, (gold && phase === 'done' ? '🏆 ' : '') + tu.g.name, 260);
+      const r = spot(room, tu, c.measureText(text).width + 18, fs + 12, true);
+      r.text = text; r.fs = fs; r.gold = gold; big.push(r);
+    });
+    if (phase !== 'reveal' && phase !== 'done') {
+      const taken = new Set(slow);
+      const skip = tu => taken.has(tu) || tu.x >= goal || shown(tu) < 1 || (p => !p.vis || p.s < 5)(at(tu));   // past the finish, not there yet, out of view, or too far off to read
+      if (anim - plannedAt > .1 || plannedFor !== turtles) {   // which turtles get a small name tag, and above or below
+        plannedAt = anim; plannedFor = turtles;
+        const room2 = grid();
+        big.forEach(room2.add);
+        plannedSmall = [];
+        for (const tu of byPrio) {
+          if (skip(tu)) continue;
+          const r = spot(room2, tu, tu.lw + 10, g.smallFs + 6, false);
+          if (r) plannedSmall.push({ tu: tu, up: r.up });
+        }
+      }
+      for (const s of plannedSmall) {
+        if (skip(s.tu)) continue;
+        const r = place(s.tu, s.tu.lw + 10, g.smallFs + 6, s.up);
+        if (!big.some(b => overlap(r, b))) { r.text = s.tu.label; small.push(r); }
+      }
+    }
+    labelled = big.length + small.length;
+    c.font = '600 ' + g.smallFs + 'px Inter, sans-serif'; c.textBaseline = 'middle';
+    for (const r of small) { round(c, r.x, r.y, r.w, r.h, r.h / 2); c.fillStyle = 'rgba(8,15,9,.7)'; c.fill(); c.fillStyle = '#eef4ea'; c.fillText(r.text, r.x + 5, r.y + r.h / 2 + .5); }
+    big.reverse().forEach(r => {   // the slowest one last, on top
+      const tx = r.p.x - r.p.tw / 2, above = r.y < r.p.y;
+      if (above ? r.y + r.h < r.p.y - r.p.s / 2 - 6 : r.y > r.p.y + r.p.s / 2 + 6) {
+        c.beginPath(); c.moveTo(Math.max(r.x + 10, Math.min(r.x + r.w - 10, tx)), above ? r.y + r.h : r.y);
+        c.lineTo(tx, r.p.y + (above ? -1 : 1) * r.p.s / 2);
+        c.lineWidth = 1.5; c.strokeStyle = r.gold ? '#a6e070' : 'rgba(166,224,112,.6)'; c.stroke();
+      }
+      c.font = '700 ' + r.fs + 'px Inter, sans-serif';
+      round(c, r.x, r.y, r.w, r.h, r.h / 2);
+      c.fillStyle = r.gold ? '#a6e070' : 'rgba(8,15,9,.88)'; c.fill();
+      if (!r.gold) { c.lineWidth = 1; c.strokeStyle = 'rgba(166,224,112,.55)'; c.stroke(); }
+      c.fillStyle = r.gold ? '#071205' : '#eef4ea'; c.fillText(r.text, r.x + 9, r.y + r.h / 2 + 1);
+    });
+  }
+  let plannedSmall = [], plannedAt = -1, plannedFor = null;
+  const overlap = (r, o) => r.x < o.x + o.w + 3 && o.x < r.x + r.w + 3 && r.y < o.y + o.h + 2 && o.y < r.y + r.h + 2;
+  // tags placed so far, in squares of 48 px (so checking a new one only looks at its neighbours)
+  function grid(){
+    const S = 48, cols = Math.ceil(geo.W / S) + 1, cells = new Map();
+    const each = (r, fn) => {
+      for (let gy = Math.floor(r.y / S); gy <= Math.floor((r.y + r.h) / S); gy++)
+        for (let gx = Math.floor(r.x / S); gx <= Math.floor((r.x + r.w) / S); gx++) if (fn(gy * cols + gx)) return true;
+      return false;
+    };
+    return {
+      free: r => !each(r, k => (cells.get(k) || []).some(o => overlap(r, o))),
+      add: r => { each(r, k => { if (!cells.has(k)) cells.set(k, []); cells.get(k).push(r); }); return r; }
+    };
+  }
+  // a tag over (up = 1, 2, 3: higher and higher) or under (up = -1, -2, -3) its turtle
+  function place(tu, w, h, up){
+    const g = geo, p = at(tu), x = Math.max(4, Math.min(g.W - w - 4, p.x - p.tw / 2 - w / 2)), k = Math.abs(up) - 1;
+    const y = up > 0 ? p.y - p.s / 2 - h - 3 - k * (h + 4) : p.y + p.s / 2 + 3 + k * (h + 4);
+    return { x: x, y: y, w: w, h: h, p: p, up: up };
+  }
+  // the first free place for a tag (a big one tries further away, and is placed anyway if there is none)
+  function spot(room, tu, w, h, must){
+    const g = geo, ok = r => r.y >= g.standH + 2 && r.y + r.h <= g.H - 3;
+    const tries = (must ? [1, -1, 2, -2, 3, -3] : [1, -1]).map(up => place(tu, w, h, up)).filter(ok);
+    for (const r of tries) if (room.free(r)) return room.add(r);
+    return must ? room.add(tries[0] || place(tu, w, h, 1)) : null;
+  }
+
+  /* ---------- sound ---------- */
+
+  function sound(){ try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) {} }
+  // Past the finish line a turtle runs on a little, slows down and stops (each at its own spot, 0.03 to 0.12 on, so a
+  // crowd spreads out instead of piling up). Only how it is shown: the race itself (and who is slowest) is as before.
+  function pastLine(tu){
+    if (tu.x < goal) return tu.x;
+    const r = Math.abs(Math.sin(tu.slot * 12.9898 + 4.1) * 43758.5453) % 1, over = .03 + .09 * r;
+    return goal + over * (1 - Math.exp(-(tu.x - goal) / over));
+  }
+  // Hulk lands: an earthquake (the field jolts about, less and less, for 0.9 s) and a deep rumble.
+  let quakeAt = 0, lastQuake = -1e9, quakeAmp = 16, flashAt = 0, lastThunder = -1e9;   // (lastQuake, lastThunder: for the 2 s between them)
+  // Thor strikes: a flash over the field, a lighter shake, a crack and a rolling rumble.
+  function thunder(){ flashAt = quakeAt = performance.now(); quakeAmp = 7; tone(1500, 0, .05, .16, 'square'); tone(640, .01, .12, .2, 'sawtooth'); tone(46, .05, 1.4, .4, 'sawtooth'); tone(33, .12, 1.6, .32, 'sine'); }
+  function quake(){ quakeAt = performance.now(); quakeAmp = 16; tone(38, 0, .9, .45, 'sawtooth'); tone(52, .03, .7, .3, 'triangle'); tone(30, .06, 1.1, .35, 'sine'); }
+  function tone(freq, at, len, vol, type){
+    if (!soundOn || !ac) return;
+    const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
+    o.type = type || 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+    o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + len + .03);
+  }
+  function drumroll(sec){ for (let i = 0, n = Math.round(sec * 18); i < n; i++) tone(120 + rnd() * 40, i / 18, .05, .08 + .14 * i / n, 'triangle'); }
+  function fanfare(){ [[523, 0], [659, .13], [784, .26], [1047, .42]].forEach(([f, t], i) => tone(f, t, i === 3 ? .8 : .3, .25, 'triangle')); }
+
+  /* ---------- the winner's music: a 5-second jingle in its style ---------- */
+
+  // Original little pieces, made on the spot in the browser (no sound files): guitars, bass, keys, synths and drums,
+  // at the tempo of the style's dance. They play once when the results come up, and stop when they close.
+  const INSTR = {   // wave, volume, attack, decay, sustain level, release (s), filter, detune (cents, a 2nd voice), bus
+    clean: { wave: 'triangle', vol: .22, a: .005, d: .25, s: .3, r: .25, cut: 3000, bus: 'echo' },
+    dist: { wave: 'sawtooth', vol: .13, a: .005, d: .3, s: .8, r: .12, det: 7, bus: 'dist' },
+    chug: { wave: 'sawtooth', vol: .15, a: .002, d: .06, s: .2, r: .04, bus: 'dist' },
+    drive: { wave: 'sawtooth', vol: .11, a: .004, d: .2, s: .6, r: .08, bus: 'drive' },
+    sub: { wave: 'sine', vol: .45, a: .01, d: .3, s: .7, r: .1 },
+    bass: { wave: 'triangle', vol: .38, a: .005, d: .2, s: .5, r: .08 },
+    bass2: { wave: 'sawtooth', vol: .16, a: .004, d: .12, s: .4, r: .05, cut: 700, q: 4 },
+    keys: { wave: 'sine', vol: .12, a: .005, d: .6, s: .35, r: .4, harm: .3 },
+    acoustic: { wave: 'triangle', vol: .12, a: .002, d: .5, s: .15, r: .3, cut: 2600 },
+    flute: { wave: 'sine', vol: .14, a: .06, d: .2, s: .8, r: .12, vib: 5 },
+    vibes: { wave: 'sine', vol: .16, a: .003, d: .8, s: .2, r: .6, trem: 5 },
+    surf: { wave: 'sawtooth', vol: .09, a: .002, d: .06, s: .5, r: .04, cut: 2400, bus: 'echo' },
+    chick: { wave: 'square', vol: .06, a: .002, d: .05, s: .2, r: .03, cut: 1800 },
+    banjo: { wave: 'square', vol: .07, a: .001, d: .09, s: .05, r: .05, cut: 3500 },
+    strings: { wave: 'sawtooth', vol: .07, a: .01, d: .2, s: .7, r: .15, det: 9, cut: 3200 },
+    saw: { wave: 'sawtooth', vol: .06, a: .01, d: .25, s: .7, r: .1, det: 14, cut: 4500 },
+    lead: { wave: 'square', vol: .07, a: .01, d: .1, s: .7, r: .08, vib: 6, cut: 3500 },
+    brass: { wave: 'sawtooth', vol: .1, a: .02, d: .2, s: .7, r: .1, cut: 2200, det: 5 },
+    pluck: { wave: 'triangle', vol: .42, a: .002, d: .12, s: .15, r: .06 },   // (the race music)
+    mallet: { wave: 'sine', vol: .17, a: .002, d: .18, s: .05, r: .12, harm: .5 },
+    arp: { wave: 'sawtooth', vol: .05, a: .003, d: .08, s: .3, r: .05, cut: 3000 },
+    ostinato: { wave: 'sawtooth', vol: .075, a: .004, d: .09, s: .35, r: .05, cut: 1300, det: 6 },   // (the heroes' theme: low strings)
+    horn: { wave: 'sawtooth', vol: .1, a: .06, d: .3, s: .8, r: .25, cut: 1700, det: 6, vib: 4, bus: 'echo' },
+    pad: { wave: 'sawtooth', vol: .045, a: .3, d: .4, s: .8, r: .5, cut: 2400, det: 10 },
+    choir: { wave: 'triangle', vol: .07, a: .35, d: .3, s: .85, r: .5, cut: 2000, det: 7, vib: 5 }
+  };
+  const C = { Em: [52, 59, 64, 67, 71], C: [48, 55, 60, 64, 67], G: [43, 50, 55, 59, 62], D: [50, 57, 62, 66, 69] };
+  // the score of each style: s.n(instrument, beat, note(s), beats), s.strum(...), s.kick(beat), s.snare, s.hat(beat, open),
+  // s.clap, s.crash, s.shaker, s.tom(beat, note); notes are MIDI numbers (60 = middle C)
+  const SCORES = {
+    emo(s){   // clean echoing arpeggios in E minor, building to a distorted chord and a crash
+      [C.Em, C.C, C.G, C.D].forEach((ch, i) => [0, 2, 4, 3, 1, 3].forEach((k, j) => s.n('clean', i * 1.5 + j * .25, ch[k] + 12, .5)));
+      s.kick(0); s.kick(3); s.snare(1.5); s.snare(4.5); for (let b = 3; b < 6; b += .5) s.hat(b);
+      s.n('dist', 3, [48, 55], 1.4); s.n('dist', 4.5, [50, 57, 62], 1.8); s.crash(4.5);
+    },
+    metal(s){   // galloping palm-muted chugs, double kick, dark power chords
+      for (let b = 0; b < 8; b++) { s.n('chug', b, 40, .2); s.n('chug', b + .5, 40, .12); s.n('chug', b + .75, 40, .12); }
+      [[0, [40, 47, 52]], [2, [43, 50, 55]], [3, [45, 52, 57]], [3.5, [46, 53, 58]], [4, [40, 47, 52]], [6, [43, 50, 55]], [7, [46, 53, 58]]].forEach(([b, ch]) => s.n('dist', b, ch, .45));
+      s.n('dist', 8, [40, 47, 52, 55], 3); for (let b = 0; b < 8; b += .25) s.kick(b, .5); [1, 3, 5, 7].forEach(b => s.snare(b)); [0, 4, 8].forEach(b => s.crash(b)); s.kick(8);
+    },
+    rock(s){   // a swinging boogie riff and a backbeat
+      const riff = (b, r) => [[0, 7], [.66, 7], [1, 9], [1.66, 9]].forEach(([o, iv]) => s.n('drive', b + o, [r, r + iv], .3));
+      riff(0, 45); riff(2, 45); riff(4, 50); riff(6, 45);
+      s.n('drive', 8, [52, 59, 64], .9); s.n('drive', 9, [45, 52, 57, 61], 1);
+      [0, 2, 4, 6].forEach(b => s.kick(b)); [1, 3, 5, 7].forEach(b => s.snare(b)); for (let b = 0; b < 8; b++) { s.hat(b); s.hat(b + .66); } s.crash(0); s.crash(8);
+    },
+    punk(s){   // fast downstroked power chords, an "oi" beat
+      const part = (from, to, ch) => { for (let b = from; b < to; b += .5) s.n('dist', b, ch, .35); };
+      part(0, 4, [40, 47, 52]); part(4, 6, [45, 52, 57]); part(6, 8, [47, 54, 59]); part(8, 10, [40, 47, 52]);
+      s.n('dist', 10, [45, 52, 57], .8); s.n('dist', 11, [47, 54, 59], .8); s.n('dist', 12, [40, 47, 52], 1.6);
+      for (let b = 0; b < 12; b++) { s.kick(b); s.snare(b + .5, .6); } [0, 8, 12].forEach(b => s.crash(b));
+    },
+    hiphop(s){   // boom-bap with a deep bass and jazzy keys
+      [0, 1.75, 2.5, 4, 5.75, 6.5].forEach(b => s.kick(b)); [1, 3, 5, 7].forEach(b => s.snare(b)); for (let b = 0; b < 7.5; b++) { s.hat(b); s.hat(b + .66, false, .6); }
+      [[0, 33, 1.5], [1.75, 36, .7], [2.5, 40, 1.4], [4, 33, 1.5], [5.75, 31, .7], [6.5, 33, 1]].forEach(([b, m, d]) => s.n('sub', b, m, d));
+      s.n('keys', 0, [57, 60, 64, 67, 71], 1.5); s.n('keys', 2.5, [53, 57, 60, 64], 1.4); s.n('keys', 4, [57, 60, 64, 67, 71], 1.5); s.n('keys', 6.5, [55, 60, 62, 67], 1);
+    },
+    hippie(s){   // strummed acoustic guitar, a shaker and a flute
+      [[0, [43, 47, 50, 55, 59, 67]], [2, [48, 52, 55, 60, 64]], [4, [50, 57, 62, 66]], [6, [43, 47, 50, 55, 59, 67]]].forEach(([b, ch]) => [0, .75, 1, 1.5].forEach(o => s.strum('acoustic', b + o, ch, .7)));
+      for (let b = 0; b < 7; b += .5) s.shaker(b);
+      [[.5, 71, 1], [1.5, 74, .5], [2, 76, 1], [3, 74, 1], [4, 71, 1], [5, 69, 1], [6, 67, 1]].forEach(([b, m, d]) => s.n('flute', b, m, d));
+    },
+    office(s){   // smooth elevator jazz: electric piano, walking bass, vibraphone, brushes
+      [[0, [50, 53, 57, 60, 64]], [2, [43, 53, 57, 59, 64]], [4, [48, 52, 55, 59, 62]], [6, [41, 53, 57, 60, 64]]].forEach(([b, ch]) => s.n('keys', b, ch, 1.9));
+      [38, 41, 45, 48, 31, 35, 38, 41, 36, 40, 43, 47, 29, 33, 36, 40].forEach((m, i) => s.n('bass', i * .5, m, .45));
+      [[.5, 69, .5], [1, 65, .5], [1.5, 64, 1], [3, 62, .5], [3.5, 64, .5], [4, 67, 1.5], [6, 69, 1.5]].forEach(([b, m, d]) => s.n('vibes', b, m, d));
+      for (let b = 0; b < 8; b++) { if (b % 2) s.shaker(b, 1.4); s.hat(b + .66, false, .35); }
+    },
+    surfer(s){   // tremolo-picked surf guitar with echo
+      [64, 64, 62, 60, 59, 59, 57, 59, 60, 59, 57, 52].forEach((m, i) => { for (let k = 0; k < 4; k++) s.n('surf', i + k * .25, m, .2); });
+      for (let b = 0; b < 12; b += .5) s.n('bass', b, 40, .4);
+      for (let b = 0; b < 10; b++) { if (b % 2 === 0) s.kick(b); else s.snare(b); } s.tom(10, 50); s.tom(10.5, 47); s.tom(11, 45); s.tom(11.5, 43); s.crash(0); s.crash(12);
+    },
+    cowboy(s){   // boom-chick with banjo rolls
+      const bass = [43, 38, 43, 38, 48, 43, 50, 45], ch = [[55, 59, 62], [55, 59, 62], [55, 59, 62], [55, 59, 62], [60, 64, 67], [60, 64, 67], [62, 66, 69], [62, 66, 69]];
+      for (let b = 0; b < 8; b++) { s.n('bass', b, bass[b], .45); s.n('chick', b + .5, ch[b], .2); }
+      const roll = [67, 71, 74, 79, 71, 74, 79, 67];
+      for (let i = 0; i < 32; i++) s.n('banjo', i * .25, roll[i % 8] + (i >= 16 && i < 24 ? 5 : 0), .22);
+      s.strum('acoustic', 8, [43, 47, 50, 55, 59, 67], 1.4); s.n('banjo', 8, 79, .8);
+    },
+    disco(s){   // four on the floor, octave bass, string stabs
+      for (let b = 0; b < 9; b++) { s.kick(b); s.hat(b + .5, true); if (b % 2) s.clap(b); }
+      const roots = [[0, 36], [4, 33], [6, 29], [8, 31]];
+      roots.forEach(([from, r], i) => { const to = i + 1 < roots.length ? roots[i + 1][0] : 9.5; for (let b = from; b < to; b += .5) s.n('bass2', b, r + (b % 1 ? 12 : 0), .4); });
+      s.n('strings', 0, [60, 64, 67, 71], .5); s.n('strings', .75, [60, 64, 67, 71], .4); s.n('strings', 4, [57, 60, 64, 67], 1); s.n('strings', 6, [53, 57, 60, 64], 1); s.n('strings', 8, [55, 59, 62, 67], 1.5);
+    },
+    kpop(s){   // bright synth chords, claps and a catchy lead
+      for (let b = 0; b < 10; b++) { s.kick(b); if (b % 2) s.clap(b); s.hat(b + .5, false, .5); }
+      [[0, [53, 57, 60, 65]], [2, [55, 59, 62, 67]], [4, [52, 55, 59, 64]], [6, [57, 60, 64, 69]], [8, [53, 57, 60, 65]], [9, [55, 59, 62, 67]]].forEach(([b, ch], i, a) => s.n('saw', b, ch, (i + 1 < a.length ? a[i + 1][0] : 10.5) - b - .05));
+      [[0, 72, .5], [.5, 69, .5], [1, 72, .5], [1.5, 74, .5], [2, 76, 1], [3, 74, .5], [3.5, 72, .5], [4, 71, 1], [5, 67, .5], [5.5, 69, 1.5], [7, 72, .5], [7.5, 74, .5], [8, 76, 2]].forEach(([b, m, d]) => s.n('lead', b, m, d));
+    },
+    sporty(s){   // stadium drums and brass stabs, ending on a big chord
+      for (let b = 0; b < 8; b++) s.kick(b); [1, 3, 5, 7].forEach(b => s.snare(b)); [3.5, 3.75, 7.5, 7.75].forEach((b, i) => s.tom(b, 45 - i % 2 * 5)); [0, 4, 8].forEach(b => s.crash(b));
+      [[0, [48, 55, 60, 64], .5], [1.5, [48, 55, 60, 64], .5], [2, [53, 57, 60, 65], 1], [3, [55, 59, 62, 67], 1], [4, [60, 67, 72, 76], .5], [5.5, [60, 67, 72, 76], .5], [6, [65, 69, 72, 77], 1], [7, [67, 71, 74, 79], 1]].forEach(([b, ch, d]) => s.n('brass', b, ch, d));
+      s.n('brass', 8, [48, 60, 64, 67, 72], 2.4); for (let b = 8; b < 10; b += .125) s.tom(b, 40, .3); s.kick(8);
+    }
+  };
+  let music = null, noiseBuf = null;
+  // The instruments and drums (made with the browser's sound tools), playing into master.
+  function rig(master){
+    if (!noiseBuf) { noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const shaper = k => { const ws = ac.createWaveShaper(), n = 1024, curve = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; curve[i] = (1 + k) * x / (1 + k * Math.abs(x)); } ws.curve = curve; return ws; };
+    const lp = f => { const b = ac.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = f; return b; };
+    const bus = {};
+    bus.dist = shaper(400); { const f = lp(3000), g = ac.createGain(); g.gain.value = .55; bus.dist.connect(f); f.connect(g); g.connect(master); }   // (distortion is loud: a bit lower)
+    bus.drive = shaper(60); { const f = lp(3500), g = ac.createGain(); g.gain.value = .7; bus.drive.connect(f); f.connect(g); g.connect(master); }
+    bus.echo = ac.createGain(); { const dl = ac.createDelay(1), fb = ac.createGain(); dl.delayTime.value = .28; fb.gain.value = .35; bus.echo.connect(master); bus.echo.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(master); }
+    const voice = (P, m, t, dur) => {
+      const f = 440 * Math.pow(2, (m - 69) / 12), g = ac.createGain(), out = P.bus ? bus[P.bus] : master;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(P.vol, t + P.a); g.gain.setTargetAtTime(P.vol * P.s, t + P.a, P.d / 3); g.gain.setTargetAtTime(0, t + dur, P.r / 3);
+      let into = g;
+      if (P.cut) { const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = P.cut; fl.Q.value = P.q || .8; fl.connect(g); into = fl; }
+      if (P.trem) { const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = P.trem; lg.gain.value = P.vol * .35; lfo.connect(lg); lg.connect(g.gain); lfo.start(t); lfo.stop(t + dur + P.r + .1); }
+      const osc = (type, freq, cents, vol) => {
+        const o = ac.createOscillator(), og = ac.createGain(); o.type = type; o.frequency.value = freq; o.detune.value = cents; og.gain.value = vol;
+        if (P.vib) { const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = P.vib; lg.gain.value = 8; lfo.connect(lg); lg.connect(o.detune); lfo.start(t); lfo.stop(t + dur + P.r + .1); }
+        o.connect(og); og.connect(into); o.start(t); o.stop(t + dur + P.r + .1);
+      };
+      osc(P.wave, f, 0, 1);
+      if (P.det) osc(P.wave, f, P.det, .8);
+      if (P.harm) osc('sine', f * 2, 0, P.harm);
+      g.connect(out);
+    };
+    const noise = (t, len, type, freq, vol, q) => {
+      const src = ac.createBufferSource(), fl = ac.createBiquadFilter(), g = ac.createGain();
+      src.buffer = noiseBuf; fl.type = type; fl.frequency.value = freq; fl.Q.value = q || .7;
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len);
+      src.connect(fl); fl.connect(g); g.connect(master); src.start(t); src.stop(t + len + .05);
+    };
+    const drum = (t, f0, f1, len, vol, type) => {
+      const o = ac.createOscillator(), g = ac.createGain(); o.type = type || 'sine';
+      o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len * .4);
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + len + .05);
+    };
+    return {
+      voice: (inst, m, t, dur) => voice(INSTR[inst], m, t, dur),
+      kick: (t, v) => drum(t, 150, 42, .32, .9 * (v || 1)),
+      snare: (t, v) => { noise(t, .18, 'bandpass', 1800, .45 * (v || 1)); drum(t, 210, 160, .1, .25 * (v || 1), 'triangle'); },
+      hat: (t, open, v) => noise(t, open ? .28 : .05, 'highpass', 7000, .22 * (v == null ? 1 : v)),
+      clap: (t, v) => [0, .012, .024].forEach(o => noise(t + o, .12, 'bandpass', 1500, .35 * (v || 1), 1.2)),
+      crash: (t, v) => noise(t, 1.6, 'highpass', 4000, .3 * (v || 1)),
+      shaker: (t, v) => noise(t, .07, 'highpass', 6000, .12 * (v || 1)),
+      tom: (t, m, v) => { const f = 440 * Math.pow(2, (m - 69) / 12); drum(t, f * 1.4, f, .3, .5 * (v || 1)); }
+    };
+  }
+  function newMaster(level){
+    const master = ac.createGain(), comp = ac.createDynamicsCompressor();
+    master.gain.value = level; master.connect(comp); comp.connect(ac.destination);
+    return master;
+  }
+  function fadeOut(master){
+    const t = ac.currentTime;
+    try { master.gain.cancelScheduledValues(t); master.gain.setValueAtTime(master.gain.value, t); master.gain.linearRampToValueAtTime(0, t + .15); setTimeout(() => { try { master.disconnect(); } catch (e) {} }, 250); } catch (e) {}
+  }
+
+  // Plays the jingle for a style (its name, e.g. 'emo') at bpm, for 5 seconds.
+  function playMusic(style, bpm){
+    stopMusic();
+    if (!soundOn || !ac || !SCORES[style]) return;
+    const t0 = ac.currentTime + .05, spb = 60 / bpm, end = t0 + 5, master = newMaster(.55), R = rig(master);
+    master.gain.setValueAtTime(.55, end - .5); master.gain.linearRampToValueAtTime(0, end);   // fades out at the end
+    const at = b => t0 + b * spb, live = t => t < end;
+    const s = {
+      n(inst, b, notes, beats){ const t = at(b); if (!live(t)) return; [].concat(notes).forEach(m => R.voice(inst, m, t, Math.min(beats * spb, end - t))); },
+      strum(inst, b, notes, beats){ const t = at(b); if (!live(t)) return; notes.forEach((m, i) => R.voice(inst, m, t + i * .012, Math.min(beats * spb, end - t))); }
+    };
+    ['kick', 'snare', 'hat', 'clap', 'crash', 'shaker', 'tom'].forEach(k => { s[k] = (b, ...more) => { const t = at(b); if (live(t)) R[k](t, ...more); }; });
+    SCORES[style](s);
+    music = { master: master, until: end };
+  }
+  function stopMusic(){
+    if (music && ac) fadeOut(music.master);
+    music = null;
+    try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
+  }
+
+  /* ---------- the music while they race ---------- */
+
+  // A bouncy chase theme, made up as it plays, a step (a 16th note) at a time, a little ahead of time. It grows with
+  // the race: a plucky bass and light drums first, a marimba tune from 5 seconds in, and in the last 5 seconds it speeds
+  // up with faster hats, claps and a rising synth line. Quieter than the other sounds. It follows the race itself, so
+  // it is in step even if a slow laptop stretches the race a little; it stops at Time's up.
+  const RACE_BARS = [[36, [60, 64, 67, 72]], [33, [57, 60, 64, 69]], [29, [53, 57, 60, 65]], [31, [55, 59, 62, 67]]];   // C, Am, F, G
+  const TUNE = [0, -1, 2, -1, 1, 2, -1, 3, -1, 2, 1, -1, 0, -1, 2, -1];   // which chord note on each 16th (-1: rest)
+  // The heroes' theme (our own): D minor, B flat, F, C; driving low strings in 16ths and big drums from GO, a horn tune
+  // from 5 seconds in, and in the last 5 seconds a choir, brass hits on every beat and faster hats.
+  const EPIC = [[38, [62, 65, 69]], [34, [58, 62, 65]], [41, [65, 69, 72]], [36, [60, 64, 67]]];
+  const THEME = [[0, 69, 6], [6, 67, 2], [8, 65, 4], [12, 69, 4], [16, 70, 8], [24, 69, 4], [28, 65, 4],   // [16th in 4 bars, note, length]
+    [32, 72, 6], [38, 70, 2], [40, 69, 4], [44, 65, 4], [48, 67, 8], [56, 64, 4], [60, 67, 4]];
+  function epicStep(R, i, t, level){   // i: which 16th since GO
+    const n16 = 60 / (level === 2 ? 158 : 144) / 4, bar = EPIC[Math.floor(i / 16) % 4], pos = i % 16, root = bar[0], chord = bar[1];
+    R.voice('ostinato', pos % 2 ? root + 12 : root, t, n16 * .9);
+    if (pos % 4 === 0) R.voice('sub', root - 12, t, n16 * 3.6);
+    if (pos === 0 || pos === 8 || pos === 14) R.kick(t, .95);
+    if (pos === 4 || pos === 12) R.snare(t, .5);
+    if (level >= 1 && (pos === 6 || pos === 10)) R.tom(t, root + 12, .45);
+    if (pos === 0) { chord.forEach(m => R.voice('pad', m, t, n16 * 15.5)); if (Math.floor(i / 16) % 4 === 0) R.crash(t, .4); }
+    if (level >= 1) { const note = THEME.find(x => x[0] === i % 64); if (note) R.voice('horn', note[1], t, note[2] * n16); }
+    if (level === 2) { R.hat(t, false, .3); if (pos % 4 === 0) R.voice('horn', chord[0], t, n16 * 1.5); if (pos === 0) chord.forEach(m => R.voice('choir', m + 12, t, n16 * 15.5)); }
+  }
+  // "Avengers… assemble!": a timpani roll and strings swelling, a rising horn call on "Avengers", a big chord and a crash
+  // on "assemble!" (2.8 s, our own). Returns nothing; stopMusic() cuts it short.
+  function assembleSound(){
+    stopMusic();
+    if (!soundOn || !ac) return;
+    const t0 = ac.currentTime + .05, master = newMaster(.5), R = rig(master);
+    for (let k = 0; k < 14; k++) R.tom(t0 + k * .085, 38 + (k % 2) * 5, .2 + k * .04);   // the roll, louder and louder
+    [50, 57, 62].forEach(m => R.voice('pad', m, t0, 1.3));
+    [[0, 62, .28], [.3, 69, .28], [.6, 67, .14], [.76, 69, .2]].forEach(([at, m, len]) => R.voice('horn', m, t0 + 1.0 + at, len));   // "Avengers…"
+    const hit = t0 + 1.95;   // "assemble!"
+    [38, 50, 57, 62, 66, 69, 74].forEach(m => R.voice(m < 55 ? 'strings' : 'horn', m, hit, .85));
+    [62, 66, 69].forEach(m => R.voice('choir', m + 12, hit, .85));
+    R.kick(hit, 1); R.crash(hit, .7); R.tom(hit, 38, 1);
+    master.gain.setValueAtTime(.5, hit + .5); master.gain.linearRampToValueAtTime(0, hit + .9);
+    music = { master: master, until: hit + .9 };
+  }
+  // Says a few words (the computer's own voice, low and slow), if it can and the sound is on.
+  function say(text){
+    try {
+      if (!soundOn || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+      const u = new SpeechSynthesisUtterance(text), vs = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang));
+      u.voice = vs.find(v => /david|guy|mark|ryan|george|male/i.test(v.name)) || vs[0] || null;
+      u.rate = .82; u.pitch = .55; u.volume = 1;
+      speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  try { if (window.speechSynthesis) speechSynthesis.getVoices(); } catch (e) {}   // (the voices load in the background)
+  let raceMusic = null;
+  // The start sound (the organisers' file, RaceSound): fetched when the race opens and played from Start. Its first part
+  // goes with the entrances, its quiet moment with 3-2-1, and its music (from 9.9 s) is the race's music until Time's up.
+  // Without it: our own fanfare and theme.
+  let clipBuf = null, clipLoading = false, clip = null, clipT0 = null;
+  function loadClip(){
+    if (clipBuf || clipLoading || !window.raceSoundLoader || !heroes()) return;
+    sound();
+    if (!ac) return;
+    clipLoading = true;
+    window.raceSoundLoader(b64 => {
+      try {
+        const bin = atob(String(b64 || '')), bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        ac.decodeAudioData(bytes.buffer, b => { clipBuf = b; clipLoading = false; loadSuite(); }, () => { clipLoading = false; });
+      } catch (e) { clipLoading = false; }
+    }, () => { clipLoading = false; });
+  }
+  // The music for longer races (RaceSuite: part of "The Avengers Suite"): it takes over as the start sound's music ends
+  // (fading in over its last 2.5 s while that fades out) and plays until Time's up. Only when the race outlasts the
+  // start sound; on the same clock as it, so it stays in step whatever the screen does.
+  const XFADE = 2.5;
+  let suiteBuf = null, suiteLoading = false, suite = null;
+  function loadSuite(){
+    if (suiteBuf || suiteLoading || !window.raceSoundLoader || !ac) return;
+    suiteLoading = true;
+    window.raceSoundLoader(b64 => {
+      try {
+        const bin = atob(String(b64 || '')), bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        ac.decodeAudioData(bytes.buffer, b => { suiteBuf = b; suiteLoading = false; if (phase === 'count' || phase === 'race') playSuite(); }, () => { suiteLoading = false; });
+      } catch (e) { suiteLoading = false; }
+    }, () => { suiteLoading = false; }, 'suite');
+  }
+  // the start sound's time now (seconds since it began), and whether this race outlasts its music
+  const clipTime = () => clipT0 == null || !ac ? null : ac.currentTime - clipT0;
+  const needsSuite = () => clipBuf && clipT0 != null && 10.9 + SECONDS > clipBuf.duration - 1;
+  function playSuite(){
+    if (suite || !needsSuite() || !suiteBuf || !soundOn || !ac) return;
+    const at = clipT0 + clipBuf.duration - XFADE, late = Math.max(0, ac.currentTime + .02 - at);   // (late: from where it would be now)
+    if (late >= suiteBuf.duration - .3) return;
+    const src = ac.createBufferSource(), g = ac.createGain(), when = at + late;
+    src.buffer = suiteBuf; src.connect(g); g.connect(ac.destination);
+    g.gain.setValueAtTime(.0001, when); g.gain.linearRampToValueAtTime(.85, when + Math.max(.05, XFADE - late));
+    src.start(when, late);
+    const me = { src: src, gain: g }; suite = me;
+    src.onended = () => { if (suite === me) suite = null; };
+    if (clip && !late) { clip.gain.gain.setValueAtTime(.9, at); clip.gain.gain.linearRampToValueAtTime(.0001, at + XFADE); }   // the start sound fades out meanwhile
+  }
+  function stopSuite(){
+    const s = suite; suite = null;
+    if (!s || !ac) return;
+    const t = ac.currentTime;
+    try { s.gain.gain.cancelScheduledValues(t); s.gain.gain.setValueAtTime(s.gain.gain.value, t); s.gain.gain.linearRampToValueAtTime(0, t + .35); s.src.stop(t + .4); } catch (e) {}
+  }
+  function playClip(offset){
+    stopClip();
+    if (!soundOn || !ac || !clipBuf || offset >= clipBuf.duration - .3) return false;
+    const src = ac.createBufferSource(), g = ac.createGain();
+    src.buffer = clipBuf; g.gain.value = .9; src.connect(g); g.connect(ac.destination);
+    src.start(ac.currentTime + .02, Math.max(0, offset));
+    const me = { src: src, gain: g }; clip = me;
+    src.onended = () => { if (clip === me) clip = null; };
+    return true;
+  }
+  function stopClip(){
+    const c = clip; clip = null;
+    if (!c || !ac) return;
+    const t = ac.currentTime;
+    try { c.gain.gain.cancelScheduledValues(t); c.gain.gain.setValueAtTime(c.gain.gain.value, t); c.gain.gain.linearRampToValueAtTime(0, t + .35); c.src.stop(t + .4); } catch (e) {}
+  }
+  function raceLevel(){ return phase !== 'race' ? 0 : steps > STEPS - 5 * HZ ? 2 : steps > 5 * HZ ? 1 : 0; }
+  function raceStep(R, i, t, level){   // i: which 16th since GO (the personalities' bouncy tune)
+    const bar = RACE_BARS[Math.floor(i / 16) % 4], pos = i % 16, beat = pos % 4 === 0, chord = bar[1];
+    if (beat) R.voice('pluck', bar[0], t, .18);   // oom
+    if (pos % 4 === 2) R.voice('pluck', bar[0] + 7, t, .14);   // pah
+    if (pos === 0 || pos === 8 || (level && pos === 14)) R.kick(t, .8);
+    if (pos === 4 || pos === 12) { R.snare(t, .6); if (level === 2) R.clap(t, .8); }
+    if (level === 2 ? true : pos % 2 === 0) R.hat(t, false, level === 2 ? .5 : .35);
+    if (level >= 1 && TUNE[pos] >= 0) R.voice('mallet', chord[TUNE[pos]] + 12, t, .2);
+    if (level === 2) R.voice('arp', chord[pos % 4] + 12 + (Math.floor(i / 4) % 4) * 2, t, .1);   // rising
+    if (level === 2 && pos === 0 && Math.floor(i / 16) % 2 === 0) R.crash(t, .5);
+  }
+  function startRaceMusic(){
+    const ct = clipTime(), clipOn = heroes() && clipBuf && ct != null && soundOn && ac && ct < clipBuf.duration - 1;
+    const suiteOn = heroes() && clipBuf && suiteBuf && ct != null && soundOn && ac && needsSuite() && ct < clipBuf.duration - XFADE + suiteBuf.duration - 1;
+    if (clipOn || suiteOn) {   // the start sound's music carries the race (and, in a longer race, the suite after it)
+      stopRaceMusic(true);
+      if (clipOn && !clip) playClip(ct);   // (back on after Sound off: from where it is now)
+      playSuite();
+      return;
+    }
+    stopRaceMusic();
+    if (!soundOn || !ac) return;
+    const master = newMaster(.32), me = { master: master, R: rig(master), next: ac.currentTime + .05, i: 0, timer: 0, epic: heroes() };   // (the heroes' theme, or the bouncy tune)
+    const pump = () => {
+      if (raceMusic !== me) return;
+      if (phase !== 'race') return stopRaceMusic();
+      while (me.next < ac.currentTime + .25) {   // schedule a quarter second ahead
+        const level = raceLevel();
+        (me.epic ? epicStep : raceStep)(me.R, me.i, me.next, level);
+        me.next += 60 / (level === 2 ? 158 : 144) / 4; me.i++;   // 144 a minute, 158 in the last 5 seconds
+      }
+    };
+    raceMusic = me;
+    me.timer = setInterval(pump, 50);
+    pump();
+  }
+  function stopRaceMusic(keepClip){
+    if (raceMusic) { clearInterval(raceMusic.timer); if (ac) fadeOut(raceMusic.master); }
+    raceMusic = null;
+    if (!keepClip) { stopClip(); stopSuite(); }
+  }
+
+
+  /* ---------- the view: side 3D (or, where 3D can't run, the same scene in 2D) ---------- */
+
+  // The race is shown side on in 3D. That needs three.js (from the internet) and WebGL; on a computer where they can't
+  // start, or that is too slow for them, the same side-on race is drawn in 2D instead.
+  function chooseView(){
+    flat = false;
+    if (!window.Race3D) return no3D();
+    Race3D.load(ok => {
+      if (ok && Race3D.init($('#rcGL'))) { side3D = true; Race3D.setMode('side'); return showView(true); }
+      no3D();
+    });
+  }
+  // If the 3D view draws fewer than 12 pictures a second (measured over 3 seconds), this computer is too slow for it:
+  // the 2D side view instead.
+  let speedFrom = 0, speedFrames = 0, speedLast = 0;
+  function watchSpeed(now){
+    if (window.RACE_KEEP_3D) return;   // (tests on a computer without a graphics card)
+    const paused = now - speedLast > 500;   // the page was hidden or busy for a moment: start measuring again
+    speedLast = now;
+    if (!speedFrom || paused) { speedFrom = now; speedFrames = 0; return; }
+    speedFrames++;
+    if (now - speedFrom < 3000) return;
+    const fps = speedFrames * 1000 / (now - speedFrom);
+    speedFrom = now; speedFrames = 0;
+    if (fps >= 12) return;
+    no3D();
+  }
+  // 3D can't be used here: the side 2D view instead.
+  function no3D(){ flat = true; showView(false); }
+  function showView(on){
+    speedFrom = 0;
+    space = on;
+    $('#rcGL').hidden = !on;
+    $('#rcField').classList.toggle('space', on || flat);
+    plannedFor = null;   // name tags are worked out again for this view
+    if (!$('#race').hidden) layout();
+  }
+
+  /* ---------- open and close ---------- */
+
+  function open(getGuests){
+    source = getGuests;
+    const logo = document.querySelector('img[data-logo]');
+    if (logo) $('#rcLogo').src = logo.src;
+    $('#rcLogo').hidden = !logo;
+    document.body.classList.add('racing');
+    fitScreen();
+    $('#race').hidden = false;
+    loadClip();   // the start sound, fetched in the background
+    partnerBoards();   // the partners' logos for the boards along the rail, fetched once in the background
+    phase = 'idle'; run++; msg(''); controls(true); clock(SECONDS);
+    $('#rcWin').hidden = true;
+    showSlow([]); showWinners();
+    refresh(true);
+    if (!viewTried) { viewTried = true; chooseView(); }
+    startLoop();
+    clearInterval(idleTimer);
+    idleTimer = setInterval(() => refresh(false), 3000);
+  }
+  // Reset: back to the start. A race still on (countdown, running or the reveal) is called off with no winner; the
+  // results and confetti go, the turtles line up again in a new order and the clock is back at 20 seconds. The
+  // winners list stays (it has its own Clear).
+  function reset(){
+    stopMusic(); stopRaceMusic(); introT0 = 0; clipT0 = null;
+    run++;   // stops the countdown and the reveal timers
+    phase = 'idle'; msg(''); controls(true); clock(SECONDS);
+    $('#rcWin').hidden = true; confetti = [];
+    showSlow([]);
+    refresh(true);
+  }
+  function close(){
+    closeFilter();   // (a filter being changed is applied)
+    stopMusic(); stopRaceMusic(); introT0 = 0; clipT0 = null;
+    run++; clearInterval(idleTimer);
+    if (phase !== 'done') phase = 'idle';   // a race still running is called off (no winner)
+    msg('');
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    $('#race').hidden = true;   // this also stops the animation
+    document.body.classList.remove('racing');
+  }
+
+  $('#rcStart').addEventListener('click', start);
+  $('#rcReset').addEventListener('click', reset);
+  $('#rcShowWinners').addEventListener('click', () => { if (!isRacing()) results(true); });
+  $('#rcResClose').addEventListener('click', () => { $('#rcWin').hidden = true; });
+  $('#rcWin').addEventListener('click', e => { if (e.target === $('#rcWin')) $('#rcWin').hidden = true; });   // outside the pop-up
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#race').hidden) { if (askDone) return askDone(false); if (draft) return closeFilter(); $('#rcWin').hidden = true; } });
+  $('#rcAgain').addEventListener('click', start);
+  $('#rcClose').addEventListener('click', close);
+  $('#rcBack').addEventListener('click', close);
+  $('#rcTime').value = String(SECONDS);
+  $('#rcTime').addEventListener('change', () => {
+    if (isRacing()) return;
+    setSeconds(Number($('#rcTime').value)); $('#rcTime').value = String(SECONDS);
+    try { localStorage.setItem('bs-race-seconds', String(SECONDS)); } catch (e) {}
+    clock(SECONDS);
+  });
+  // Who races changed (the group, Skip earlier winners or the filter): back to the start with a new line-up.
+  function anew(){
+    if (isRacing()) return;
+    phase = 'idle'; $('#rcWin').hidden = true; clock(SECONDS); confetti = [];
+    refresh(true);
+  }
+  ['#rcWho', '#rcSkip'].forEach(s => $(s).addEventListener('change', () => { anew(); if (draft) drawPeople(); }));   // (Skip is in the filter window: applied at once)
+  // A question in our own pop-up: resolves true for the yes button (Cancel, Esc or a click outside: false).
+  let askDone = null;
+  function ask(title, text, yes, name){
+    if (askDone) askDone(false);
+    return new Promise(res => {
+      $('#rcAskTitle').textContent = title; $('#rcAskYes').textContent = yes;
+      const p = $('#rcAskText'); p.replaceChildren();
+      if (name) { p.appendChild(el('b', '', name)); p.appendChild(document.createTextNode(' ')); }
+      p.appendChild(document.createTextNode(text));
+      $('#rcAsk').hidden = false; $('#rcAskNo').focus();   // (Cancel first: nothing is lost by pressing Enter)
+      askDone = ok => { askDone = null; $('#rcAsk').hidden = true; res(ok); };
+    });
+  }
+  $('#rcAskYes').addEventListener('click', () => askDone && askDone(true));
+  $('#rcAskNo').addEventListener('click', () => askDone && askDone(false));
+  $('#rcAsk').addEventListener('click', e => { if (e.target === $('#rcAsk') && askDone) askDone(false); });   // (outside the panel)
+  // Remove one winner (e.g. someone who has to leave, or a mistake): they can win again.
+  $('#rcWinners').addEventListener('click', e => {
+    const b = e.target.closest('.rc-del');
+    if (!b || isRacing()) return;
+    const w = winners()[Number(b.dataset.i)];
+    if (!w) return;
+    ask('Remove this winner?', 'comes off the winners list and can win again.', 'Remove', w.name + (w.company ? ' (' + w.company + ')' : '')).then(ok => {
+      if (!ok || isRacing()) return;
+      const list = winners(), i = list.findIndex(x => x.key === w.key && x.at === w.at);
+      if (i < 0) return;
+      list.splice(i, 1); saveWinners(list); showWinners(); showCount();
+      if (phase === 'idle') refresh(true);
+    });
+  });
+  $('#rcClear').addEventListener('click', () => {
+    ask('Clear all the winners?', 'The whole winners list on this laptop is emptied, and everyone can win again.', 'Clear all').then(ok => {
+      if (!ok || isRacing()) return;
+      saveWinners([]); showWinners(); showCount();
+      if (phase === 'idle') refresh(true);
+    });
+  });
+  $('#rcSound').addEventListener('click', () => { soundOn = !soundOn; $('#rcSound').textContent = 'Sound: ' + (soundOn ? 'on' : 'off'); if (!soundOn) { stopMusic(); stopRaceMusic(); } else if (phase === 'race') startRaceMusic(); });
+  // Full screen for a projector (if the browser allows it here; otherwise F11 does the same).
+  $('#rcFull').hidden = !document.fullscreenEnabled;
+  $('#rcFull').addEventListener('click', () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else $('#race').requestFullscreen().catch(() => {});
+  });
+  document.addEventListener('fullscreenchange', () => { $('#rcFull').textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'; });
+  const redraw = () => { if (!$('#race').hidden) layout(); };
+  if (window.ResizeObserver) new ResizeObserver(redraw).observe($('#rcField'));
+  window.addEventListener('resize', () => { if (fitScreen() || !window.ResizeObserver) redraw(); });
+
+  window.turtleRace = { open: open, close: close,
+    // what is on screen (for checking)
+    info: () => ({ phase: phase, turtles: turtles.length, lanes: !!geo && geo.lanes, named: labelled, heroes: geo ? geo.heroes.length : 0,
+      shouts: shouts.map(s => s.text), confetti: confetti.length,
+      mode: space ? 'space' : 'classic', three: window.Race3D ? Race3D.info() : null,
+      cam: Math.round(cam * 1000) / 1000, finish: goal === Infinity ? null : Math.round(goal * 1000) / 1000,
+      crossed: turtles.filter(tu => tu.x >= goal).length, detail: DETAILS[detailLv], smashes: smashAt.length, thunders: thunderAt.length, zapped: zaps.length, hit: hits.length, hitKinds: hits.map(h => h.kind).join(' '), smashed: [...smashes.values()].filter(v => v.role !== 'smash').length + knocks.length, knocked: knocks.length, attacks: skillFx.map(k => k.kind).join(' '),
+      startOnScreen: !!geo && toX(0) > -3, finishOnScreen: !!geo && goal !== Infinity && toX(goal) < geo.W,
+      drinking: window.raceRunner ? turtles.filter(tu => runnerFrame(tu)[0] === 'drink').length : 0,
+      music: music ? 'playing' : 'off', raceMusic: raceMusic ? 'playing' : 'off',
+      heroes: window.raceHeroes ? turtles.reduce((o, tu) => { const k = raceHeroes.state(tu); if (k) o[k] = (o[k] || 0) + 1; return o; }, {}) : null,
+      flying: turtles.filter(tu => tu.lift > 1).length, notThere: turtles.filter(tu => shown(tu) < 1).length,
+      clip: clipBuf ? (clip ? 'playing' : 'ready') : clipLoading ? 'loading' : 'none',
+      suite: suiteBuf ? (suite ? 'playing' : 'ready') : suiteLoading ? 'loading' : 'none', seconds: SECONDS,
+      ironLift: (tu => tu ? [Math.round(tu.lift || 0), Math.round(tu.p3 ? tu.p3.s : 0)] : null)(window.raceHeroes ? turtles.find(tu => raceHeroes.state(tu) === 'iron:moving' && tu.p3 && tu.p3.vis) : null),
+      states: window.raceRunner ? turtles.reduce((o, tu) => { const k = runnerFrame(tu)[0]; o[k] = (o[k] || 0) + 1; return o; }, {}) : null,
+      sinceEnd: finishedAt ? Math.round(performance.now() - finishedAt) : null, longestStop: Math.round(Math.max(0, ...turtles.map(tu => tu.napT || 0)) * 100) / 100,
+      winnerBehindLine: winner ? winner.x < goal : null, margin: winner && goal !== Infinity ? Math.round((goal - winner.x) * 1000) / 1000 : null, gap: Math.round(plannedGap * 1000) / 1000 }) };
+})();
+</script>

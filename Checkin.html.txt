@@ -1,0 +1,1761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Saira:wdth,wght@125,600;125,800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#eef4ea;
+    --muted:#a9b9a3;
+    --line:rgba(190,220,170,.16);
+    --line-strong:rgba(200,230,180,.34);
+    --field:rgba(6,14,8,.55);
+    --green-hi:#b7dca2;
+    --gold:#d4ad55;
+    --gold-hi:#f1d58c;
+    --ok:#8fe09b;
+    --warn:#f1c65c;
+    --bad:#ff8a7a;
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html,body{margin:0;min-height:100%}
+  body{
+    font-family:Inter,system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased;overflow-x:hidden;
+    background:
+      radial-gradient(120% 70% at 50% 0%, rgba(116,146,74,.45) 0%, rgba(40,70,40,.2) 40%, transparent 70%),
+      linear-gradient(180deg,#1b2a17 0%,#0d170e 45%,#060b07 100%) fixed;
+  }
+  .wrap{max-width:1400px;margin:0 auto;padding:24px 28px 32px;min-height:100vh;display:flex;flex-direction:column}
+  .card{border-radius:18px;padding:24px;border:1px solid var(--line);
+    background:linear-gradient(180deg,rgba(18,30,19,.82),rgba(8,15,9,.86));box-shadow:0 24px 60px rgba(0,0,0,.5)}
+  .kicker{font-family:Oswald,sans-serif;font-size:13px;letter-spacing:.42em;color:var(--gold);text-transform:uppercase;margin:0 0 6px}
+
+  input.in{width:100%;padding:13px 14px;border-radius:10px;border:1px solid var(--line);background:var(--field);
+    color:var(--ink);font:500 16px Inter,sans-serif;outline:none}
+  input.in:focus{border-color:var(--green-hi);box-shadow:0 0 0 3px rgba(127,176,105,.18)}
+  button{font:600 14px Inter,sans-serif;border-radius:10px;cursor:pointer;padding:12px 16px;color:var(--ink)}
+  button:disabled{filter:grayscale(.5) brightness(.8);cursor:wait}
+  button.go{width:100%;border:0;color:#1a1406;font-family:Oswald,sans-serif;font-size:16px;letter-spacing:.2em;text-transform:uppercase;
+    background:linear-gradient(180deg,#f6dc95 0%,#d4ad55 48%,#b38a33 52%,#e2c06f 100%)}
+  button.link{border:0;background:none;padding:4px 6px;color:var(--muted);font-size:13px;text-decoration:underline}
+
+  /* ---------- sign-in ---------- */
+  .login{width:100%;max-width:400px;margin:14vh auto 0;text-align:center}
+  .login h1{font-family:Anton,Oswald,sans-serif;font-weight:400;font-size:42px;letter-spacing:.02em;text-transform:uppercase;margin:0}
+  .login p.lead{color:var(--muted);font-size:14px;margin:8px 0 20px}
+  .login form{display:grid;gap:12px}
+  .err{margin:0;color:var(--bad);font-size:13.5px}
+  /* opened again with the saved login (a refresh): "Signing you back in…" instead of the sign-in until the server answers */
+  #resuming{display:none}
+  html.resuming #login{display:none}
+  html.resuming #resuming{display:block}
+  .login .dots{display:flex;justify-content:center;gap:8px;margin:4px 0 16px}
+  .login .dots i{width:10px;height:10px;border-radius:50%;background:var(--green-hi);animation:dot 1.1s ease-in-out infinite}
+  .login .dots i:nth-child(2){animation-delay:.15s}
+  .login .dots i:nth-child(3){animation-delay:.3s}
+  @keyframes dot{0%,80%,100%{opacity:.25;transform:scale(.75)}40%{opacity:1;transform:scale(1)}}
+
+  /* ---------- board ---------- */
+  /* three across: Ready (live scans) | Preview (a scan clicked in Recent) | Recent */
+  .board{flex:1;display:grid;grid-template-columns:1fr 1fr 320px;grid-template-rows:auto minmax(380px,auto) auto auto;gap:22px}
+  .top{grid-column:1/-1;display:flex;align-items:center;gap:26px}
+  .top img{width:190px;height:auto;filter:drop-shadow(0 6px 20px rgba(0,0,0,.45))}
+  .top .title{flex:1}
+  .top h1{margin:0;font-family:Oswald,sans-serif;font-weight:500;font-size:26px;letter-spacing:.24em;text-transform:uppercase}
+  .top .db{margin:8px 0 0;font-size:13px;color:var(--muted)}
+  .top .db b{color:var(--ink);font-weight:600}
+  .top .db a{margin-left:8px;color:var(--gold-hi)}
+  .top .race-open{flex:none;border:1px solid var(--gold);background:rgba(212,173,85,.12);color:var(--gold-hi);font-family:Oswald,sans-serif;
+    font-weight:500;font-size:15px;letter-spacing:.14em;text-transform:uppercase;padding:12px 18px}
+  .top .race-open:hover{background:rgba(212,173,85,.24)}
+  .counter{text-align:right;font-family:Oswald,sans-serif}
+  .counter strong{font-family:Anton,sans-serif;font-weight:400;font-size:64px;line-height:1;color:var(--gold-hi)}
+  .counter span{font-size:26px;color:var(--muted);margin-left:6px}
+  .counter small{display:block;margin-top:4px;font-size:12px;letter-spacing:.32em;text-transform:uppercase;color:var(--muted)}
+
+  .stage{position:relative;display:grid;place-items:center;min-height:380px;border-radius:24px;border:1px solid var(--line);
+    background:linear-gradient(180deg,rgba(18,30,19,.6),rgba(8,15,9,.75));overflow:hidden}
+
+  .idle{text-align:center;color:var(--muted)}
+  .idle h2{margin:22px 0 6px;font-family:Anton,sans-serif;font-weight:400;font-size:46px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink)}
+  .idle p{margin:0;font-size:17px}
+  .ring{width:96px;height:96px;margin:0 auto;border-radius:50%;border:3px solid rgba(241,213,140,.75);position:relative}
+  .ring::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:3px solid rgba(241,213,140,.6);animation:ring 2s ease-out infinite}
+  @keyframes ring{to{transform:scale(1.7);opacity:0}}
+
+  .pop{width:min(860px,92%);text-align:center;padding:40px 36px 44px;border-radius:24px;border:2px solid var(--line-strong);
+    background:rgba(8,15,9,.9);animation:pop .35s cubic-bezier(.2,1.4,.4,1)}
+  @keyframes pop{from{transform:scale(.85);opacity:0}}
+  .pop .badge{display:inline-block;padding:9px 20px;border-radius:999px;font-family:Oswald,sans-serif;font-weight:600;font-size:18px;
+    letter-spacing:.2em;text-transform:uppercase}
+  .pop .name{margin:22px 0 26px;font-family:Anton,Oswald,sans-serif;font-weight:400;font-size:clamp(40px,5.6vw,84px);line-height:1.05;
+    letter-spacing:.02em;text-transform:uppercase;word-break:break-word}
+  .pop .nums{display:flex;justify-content:center;gap:56px;flex-wrap:wrap}
+  .pop .nums small{display:block;font-size:13px;letter-spacing:.3em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+  .pop .nums strong{font-family:Oswald,sans-serif;font-weight:600;font-size:46px;letter-spacing:.08em;color:var(--gold-hi)}
+  .pop .nums strong span{font-size:24px;color:var(--muted);letter-spacing:.04em}
+  .pop .co{margin:22px 0 0;font-size:16px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .pop.ok{border-color:rgba(143,224,155,.7);box-shadow:0 0 80px rgba(143,224,155,.18)}
+  .pop.ok .badge{background:rgba(143,224,155,.16);color:var(--ok)}
+  .pop.already{border-color:rgba(241,198,92,.75);box-shadow:0 0 80px rgba(241,198,92,.18)}
+  .pop.already .badge{background:rgba(241,198,92,.16);color:var(--warn)}
+  .pop.notfound,.pop.pending,.pop.declined{border-color:rgba(255,138,122,.75);box-shadow:0 0 80px rgba(255,138,122,.18)}
+  .pop.notfound .badge,.pop.pending .badge,.pop.declined .badge{background:rgba(255,138,122,.14);color:var(--bad)}
+
+  .recent{border-radius:24px;border:1px solid var(--line);background:rgba(8,15,9,.6);padding:20px;overflow:hidden}
+  .recent h3{margin:0 0 14px;font-family:Oswald,sans-serif;font-weight:500;font-size:14px;letter-spacing:.3em;text-transform:uppercase;color:var(--muted)}
+  .recent ol{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+  .recent li{padding:10px 12px 10px 14px;border-radius:10px;background:var(--field);border-left:3px solid var(--line-strong)}
+  .recent li b{display:block;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .recent li span{font-size:12.5px;color:var(--muted)}
+  .recent li.ok{border-left-color:var(--ok)}
+  .recent li.already{border-left-color:var(--warn)}
+  .recent li.notfound,.recent li.pending,.recent li.declined{border-left-color:var(--bad)}
+  /* a Recent line can be clicked to show that scan in Preview */
+  .recent li{cursor:pointer;transition:background .15s,box-shadow .15s}
+  .recent li:hover{background:rgba(127,176,105,.1)}
+  .recent li:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  .recent li.sel{background:rgba(241,213,140,.1);box-shadow:inset 0 0 0 1px rgba(241,213,140,.5)}
+  .recent li.none,.recent li.none:hover{cursor:default;background:var(--field)}
+  .pop{cursor:pointer}
+  .pop .again{margin:-14px 0 16px;font-size:12px;font-weight:600;letter-spacing:.26em;text-transform:uppercase;color:var(--gold-hi)}
+  .recent .none{color:var(--muted);font-size:14px}
+  .recent .rhead{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:14px}
+  .recent .rhead h3{margin:0}
+
+  /* ---------- guest list ---------- */
+  .list{grid-column:1/-1;padding:22px}
+  .list h3{margin:0;font-family:Oswald,sans-serif;font-weight:500;font-size:14px;letter-spacing:.3em;text-transform:uppercase;color:var(--muted)}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:14px 0 16px}
+  .stat{padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:rgba(10,20,12,.55)}
+  .stat small{display:block;font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:6px;line-height:1.4}
+  .stat strong{font-family:Oswald,sans-serif;font-weight:500;font-size:28px;color:var(--ink)}
+  .stat strong span{font-size:15px;color:var(--muted)}
+  .stat.total{border-color:rgba(212,173,85,.45)}
+  .stat.total strong{color:var(--gold-hi)}
+  .tools{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+  .tools .in{flex:1 1 240px;width:auto}
+  select.in{flex:0 1 220px;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--field);color:var(--ink);font:500 15px Inter,sans-serif;outline:none}
+  select.in option{background:#0d170e}
+  button.ghost{border:1px solid var(--line-strong);background:rgba(10,20,12,.5)}
+  button.ghost:hover{border-color:var(--gold)}
+  .shown{font-size:13px;color:var(--muted);margin:0 0 10px}
+  .table{overflow:auto;max-height:520px;border-radius:12px;border:1px solid var(--line)}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{padding:10px 12px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--line)}
+  th{position:sticky;top:0;background:#132014;font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:hover td{background:rgba(127,176,105,.06)}
+  tr.in td{background:rgba(143,224,155,.07)}
+  td.ref{font-family:Oswald,sans-serif;letter-spacing:.08em;color:var(--gold-hi)}
+  td.in{color:var(--ok);font-weight:600}
+  td.pending{color:var(--warn);font-weight:600}
+  td.declined{color:var(--bad);font-weight:600}
+  td.approved{color:var(--ok)}
+  td.empty{padding:24px;text-align:center;color:var(--muted)}
+
+  /* ---------- add / edit / delete a guest ---------- */
+  button.add{border:0;color:#1a1406;font-family:Oswald,sans-serif;font-weight:600;letter-spacing:.12em;text-transform:uppercase;
+    background:linear-gradient(180deg,#f6dc95 0%,#d4ad55 48%,#b38a33 52%,#e2c06f 100%)}
+  td.act{padding:6px 8px}
+  button.edit{padding:6px 12px;font-size:12.5px;border:1px solid var(--line-strong);background:rgba(10,20,12,.5)}
+  button.edit:hover{border-color:var(--gold)}
+  button.approve{margin-right:6px;padding:6px 12px;font-size:12.5px;border:0;color:#1a1406;font-weight:700;
+    background:linear-gradient(180deg,#f6dc95 0%,#d4ad55 48%,#b38a33 52%,#e2c06f 100%)}
+  .stat.pend{border-color:rgba(241,198,92,.45)}
+  .stat.pend strong{color:var(--warn)}
+  /* the counts can be clicked: the list shows just those guests (again: everyone) */
+  button.stat{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;transition:border-color .15s,box-shadow .15s,transform .15s}
+  button.stat:hover{border-color:var(--green-hi);transform:translateY(-1px)}
+  button.stat:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  button.stat.on{border-color:var(--green-hi);box-shadow:0 0 0 1px var(--green-hi),0 0 22px rgba(166,224,112,.25)}
+  button.stat.on small{color:var(--green-hi)}
+  .notice.warn{border-color:rgba(241,198,92,.55);background:rgba(241,198,92,.08)}
+  .notice{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 12px;padding:10px 14px;border-radius:12px;
+    border:1px solid rgba(143,224,155,.45);background:rgba(143,224,155,.08);font-size:14px}
+  .notice .sp{flex:1}
+  .notice button.ghost{padding:8px 14px}
+  dialog.dlg{width:min(640px,94vw);padding:0;border-radius:18px;border:1px solid var(--line-strong);color:var(--ink);
+    background:linear-gradient(180deg,#152416,#0a130b);box-shadow:0 30px 80px rgba(0,0,0,.7)}
+  dialog.dlg::backdrop{background:rgba(0,0,0,.6)}
+  .dlg form{padding:24px}
+  .dlg h3{margin:0;font-family:Oswald,sans-serif;font-weight:500;font-size:20px;letter-spacing:.16em;text-transform:uppercase}
+  .dlg .meta{margin:6px 0 0;font-size:13px;line-height:1.5;color:var(--muted)}
+  .dlg .meta b{color:var(--gold-hi);font-weight:600}
+  .dlg .fields{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px;margin:18px 0 4px}
+  .dlg label{display:block;font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+  .dlg label .in{margin-top:6px;text-transform:none;letter-spacing:normal}
+  .dlg .err{margin-top:12px}
+  .dlg .acts{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:20px}
+  .dlg .acts .sp{flex:1}
+  .dlg .acts button.go{width:auto;padding:12px 28px}
+  button.danger{border:1px solid rgba(255,138,122,.55);background:rgba(255,138,122,.08);color:#ffc4bb}
+  button.decline{margin-right:6px;padding:6px 12px;font-size:12.5px;border:1px solid rgba(255,138,122,.55);background:rgba(255,138,122,.08);color:#ffc4bb}
+  button.decline:hover{background:rgba(255,138,122,.16)}
+  button.danger:hover{background:rgba(255,138,122,.16)}
+  @media (max-width:600px){ .dlg .fields{grid-template-columns:1fr} }
+
+  .foot{grid-column:1/-1;display:flex;align-items:center;gap:14px;font-size:13px;color:var(--muted)}
+  .foot .dot{width:9px;height:9px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok)}
+  .foot.down .dot{background:var(--warn);box-shadow:0 0 10px var(--warn)}
+  .foot .sp{flex:1}
+
+  /* the pop-up sizes itself to its panel, so it fits in Ready and in Preview side by side */
+  .stage{container-type:inline-size}
+  .stage .pop .name{font-size:clamp(28px,8.5cqw,76px)}
+  .stage .pop .nums{gap:clamp(18px,6cqw,56px)}
+  .stage .pop .nums strong{font-size:clamp(26px,6.5cqw,46px)}
+  .stage .pop{padding:clamp(22px,5cqw,40px) clamp(16px,4cqw,36px)}
+  .stage.preview{padding:108px 0 20px}   /* room for the search bar at the top */
+  /* ---------- the company ID photo, and finding a guest from Preview ---------- */
+  .idpic{display:block;max-width:100%;border-radius:10px;border:1px solid var(--line-strong);background:#fff}
+  td a.idlink,.dlg .idbox a,.pop a.idopen{color:var(--gold-hi)}
+  .dlg .idbox{display:flex;gap:14px;align-items:flex-end;margin:14px 0 0}
+  .dlg .idbox img{max-width:220px;max-height:150px}
+  .dlg .idbox a{font-size:13px}
+  .psearch{position:absolute;top:48px;left:22px;right:22px;z-index:3}
+  .psearch .in{padding:10px 12px;font-size:15px}
+  .pres{position:absolute;left:0;right:0;top:calc(100% + 6px);display:grid;gap:6px;padding:8px;border-radius:12px;border:1px solid var(--line-strong);
+    background:#0d170e;box-shadow:0 18px 40px rgba(0,0,0,.6);max-height:min(360px,50vh);overflow:auto}
+  .pres button{display:block;width:100%;text-align:left;border:1px solid var(--line);background:var(--field);padding:9px 12px}
+  .pres button:hover,.pres button:focus-visible{border-color:var(--gold)}
+  .pres b{display:block;font-size:14.5px}
+  .pres span{font-size:12.5px;color:var(--muted)}
+  .pres .none{margin:0;padding:6px;color:var(--muted);font-size:13.5px}
+  .pop .idpic{margin:clamp(10px,2.4cqw,18px) auto 6px;max-height:clamp(110px,24cqw,260px)}
+  .pop a.idopen{display:inline-block;font-size:clamp(12px,1.8cqw,15px)}
+  .pop .gacts{margin-top:clamp(10px,2.4cqw,18px)}
+  .pop .gacts button{padding:8px 20px}
+  /* ---------- the company ID, big, in a pop-up window ---------- */
+  dialog.idview{width:min(920px,96vw);max-height:94vh;padding:0;border-radius:16px;border:1px solid var(--line-strong);
+    background:#0d170e;color:var(--ink);overflow:hidden}
+  dialog.idview::backdrop{background:rgba(0,0,0,.78)}
+  .idv-head{display:flex;align-items:center;gap:14px;padding:12px 16px;border-bottom:1px solid var(--line)}
+  .idv-head b{flex:1;font-family:Oswald,sans-serif;font-weight:500;font-size:15px;letter-spacing:.14em;text-transform:uppercase}
+  .idv-head a{color:var(--gold-hi);font-size:14px}
+  .idv-head button{border:0;background:none;color:var(--ink);font-size:22px;line-height:1;padding:4px 8px;cursor:pointer}
+  .idv-body{display:grid;place-items:center;padding:14px;min-height:260px}
+  .idv-body img{display:block;max-width:100%;max-height:calc(94vh - 92px);border-radius:10px;background:#fff}
+  .idv-body iframe{width:min(880px,90vw);height:calc(94vh - 92px);border:0;border-radius:10px;background:#fff}
+  .idv-body p{margin:0;color:var(--muted)}
+  img.idpic,.idpic img{cursor:zoom-in}
+  .phead{position:absolute;top:16px;left:22px;right:16px;display:flex;align-items:baseline;justify-content:space-between}
+  .phead h3{margin:0;font-family:Oswald,sans-serif;font-weight:500;font-size:14px;letter-spacing:.3em;text-transform:uppercase;color:var(--muted)}
+  .preview .idle p{max-width:260px;margin:0 auto;font-size:15px;line-height:1.5}
+  .preview .idle .eye{width:64px;height:64px;margin:0 auto 18px;border-radius:50%;display:grid;place-items:center;border:2px dashed var(--line-strong)}
+  .preview .idle .eye svg{width:28px;height:28px;fill:none;stroke:var(--muted);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  /* ---------- a bigger dashboard: the full screen width, taller panels, larger text (all grow with the screen) ---------- */
+  .wrap{max-width:none;padding:24px clamp(20px,2.4vw,44px) 32px}
+  .board{grid-template-columns:1fr 1fr clamp(320px,22vw,440px);grid-template-rows:auto minmax(clamp(420px,64vh,820px),auto) auto auto}
+  .stage{min-height:clamp(420px,64vh,820px)}
+  .counter strong{font-size:clamp(64px,5.5vw,96px)}
+  .stage .ring{width:clamp(96px,15cqw,170px);height:clamp(96px,15cqw,170px)}
+  .stage .idle h2{font-size:clamp(46px,9cqw,100px)}
+  .stage .idle p{font-size:clamp(17px,2.6cqw,24px)}
+  .stage .pop{width:min(1000px,92%)}
+  .stage .pop .badge{font-size:clamp(16px,2.6cqw,24px)}
+  .stage .pop .name{font-size:clamp(32px,10cqw,112px)}
+  .stage .pop .nums small{font-size:clamp(13px,1.9cqw,17px)}
+  .stage .pop .nums strong{font-size:clamp(28px,7.5cqw,66px)}
+  .stage .pop .nums strong span{font-size:.55em}
+  .stage .pop .co{font-size:clamp(15px,2.4cqw,22px)}
+  .stage .pop .again{font-size:clamp(12px,1.9cqw,16px)}
+  .preview .idle p{max-width:380px;font-size:clamp(15px,2.4cqw,21px)}
+  .preview .idle .eye{width:clamp(64px,11cqw,112px);height:clamp(64px,11cqw,112px)}
+  .preview .idle .eye svg{width:44%;height:44%}
+  .phead h3,.recent h3{font-size:16px}
+  .recent{padding:22px}
+  .recent ol{gap:10px}
+  .recent li{padding:13px 14px 13px 16px}
+  .recent li b{font-size:17px}
+  .recent li span{font-size:14px}
+
+  /* ---------- four Ready windows (2 x 2) | Preview | Recent ---------- */
+  .board{grid-template-columns:minmax(0,2fr) minmax(0,1fr) clamp(300px,20vw,420px);grid-template-rows:auto minmax(clamp(440px,66vh,860px),auto) auto auto}
+  .lanes{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:16px;min-height:clamp(440px,66vh,860px)}
+  .lanes .stage{min-height:0;border-radius:20px}
+  .lanes.two{grid-template-rows:1fr}   /* a laptop with two door phones: two tall windows side by side */
+  /* a guest-list-only admin (ad1-ad4): no door phone windows, no Preview or Recent scans */
+  .board.list-only .lanes,.board.list-only .stage.preview,.board.list-only .recent{display:none}
+  /* the turtle race: each guest's Marvel hero, chosen in the guest list */
+  td.hero-col{white-space:nowrap}
+  td.tkcell{white-space:nowrap}
+  td.tkcell .tkbtn{padding:7px 12px;font-size:13.5px;letter-spacing:.04em;text-transform:none;border:1px solid rgba(166,224,112,.6);border-radius:9px;background:rgba(92,203,95,.14);color:var(--gold-hi)}
+  td.tkcell .tkbtn:hover{background:rgba(92,203,95,.28)}
+  td.tkcell .tknum{margin-left:9px;color:var(--muted);font-size:13px}
+  td.tkcell .tknone{color:var(--muted)}
+  select.hero-pick{width:auto;min-width:150px;padding:6px 8px;font-size:13px;border-radius:8px}
+  /* sorting: click a column header (A-Z, Z-A, the sheet's order); what a search matched is lit */
+  th.sortable{cursor:pointer;user-select:none;white-space:nowrap}
+  th.sortable:hover{color:var(--green-hi)}
+  th.sortable.sorted{color:var(--gold-hi)}
+  th.sortable[data-dir="up"]::after{content:' ▲';font-size:.8em}
+  th.sortable[data-dir="down"]::after{content:' ▼';font-size:.8em}
+  #rows mark{background:rgba(166,224,112,.32);color:inherit;border-radius:3px;padding:0 1px}
+  .lanes .idle .who{margin:6px 0 0;font-size:clamp(13px,2cqw,17px);letter-spacing:.12em;color:var(--muted)}
+  .top .db.desk{margin-top:4px;color:var(--gold-hi)}
+  .stage.preview{min-height:clamp(440px,66vh,860px)}
+  .lanes .phead h3{font-size:14px}
+  .lanes .idle h2{margin:12px 0 0;font-size:clamp(30px,8cqw,64px)}
+  .lanes .ring{width:clamp(56px,11cqw,104px);height:clamp(56px,11cqw,104px)}
+  /* a pop-up in a quarter window: tighter spacing so it fits the height */
+  .lanes .pop{width:92%;padding:clamp(14px,3.6cqw,30px) clamp(12px,3cqw,26px);border-radius:18px}
+  .lanes .pop .badge{padding:6px 14px;font-size:clamp(13px,2.4cqw,20px)}
+  .lanes .pop .name{margin:clamp(8px,2.6cqw,20px) 0 clamp(10px,3cqw,22px);font-size:clamp(24px,8.5cqw,80px)}
+  .lanes .pop .nums small{margin-bottom:2px;font-size:clamp(11px,1.7cqw,15px)}
+  .lanes .pop .nums strong{font-size:clamp(22px,6.4cqw,54px)}
+  .lanes .pop .co{margin-top:clamp(8px,2.4cqw,18px);font-size:clamp(12px,2cqw,18px)}
+  .lanes .pop .idpic{margin:clamp(8px,2cqw,14px) auto 0;max-height:clamp(80px,22cqw,240px)}   /* the company ID photo in a Scanner window */
+  .lanes .pop .again{margin:0 0 clamp(6px,1.8cqw,12px);font-size:clamp(11px,1.7cqw,14px)}
+
+  @media (max-width:1200px){
+    .board{grid-template-columns:1fr 1fr}
+    .lanes{grid-column:1/-1}
+  }
+  @media (max-width:900px){
+    .board{grid-template-columns:1fr}
+    .stage.preview{min-height:380px}
+    .lanes{min-height:520px}
+    .top{flex-wrap:wrap}
+    .top img{width:140px}
+  }
+
+  /* ---------- Doomsday glass theme ---------- */
+  /* The Avengers logo in stained glass behind everything (DoomArt), and over it frosted-glass panels: see-through and
+     blurred, a thin bright edge and a soft highlight along the top. The colours: near-black, olive and lime
+     stained glass, the logo's vivid green and steel. Amber stays for pending, red for problems. */
+  :root{
+    --ink:#f1f6e8; --muted:#adb9a0;
+    --line:rgba(220,245,180,.14); --line-strong:rgba(220,245,180,.28);
+    --field:rgba(3,8,4,.5);
+    --green-hi:#a6e070; --gold:#6fd16a; --gold-hi:#dcf3a8; --ok:#a6e070;
+    --glass:linear-gradient(150deg,rgba(255,255,255,.085) 0%,rgba(255,255,255,.02) 42%,rgba(92,203,95,.05) 100%),rgba(4,10,5,.46);
+    --glass-edge:rgba(220,245,180,.18);
+    --glass-shadow:inset 0 1px 0 rgba(255,255,255,.11),inset 0 0 0 1px rgba(255,255,255,.015),0 18px 50px rgba(0,0,0,.5);
+    --doom-btn:linear-gradient(180deg,#e2f7bd 0%,#8fdc6a 46%,#3fa64a 54%,#62c95f 100%);
+  }
+  body{background:#020503}
+  body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;   /* the backdrop, staying put while the page scrolls */
+    background:linear-gradient(180deg,rgba(2,5,3,.3),rgba(2,5,3,.55)),var(--doom-art,none) 62% center/cover no-repeat,#020503}
+  .card,.stage,.recent,.stat{
+    background:var(--glass);border-color:var(--glass-edge);box-shadow:var(--glass-shadow);
+    -webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%);
+  }
+  .stage .pop{background:rgba(3,8,4,.72);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+  dialog.dlg,dialog.idview,.pres{
+    background:linear-gradient(150deg,rgba(24,40,20,.9),rgba(4,10,5,.94));border-color:var(--glass-edge);
+    box-shadow:var(--glass-shadow),0 30px 80px rgba(0,0,0,.6);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
+  }
+  dialog.dlg::backdrop,dialog.idview::backdrop{background:rgba(1,4,2,.55);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+  .top h1{color:var(--ink);text-shadow:0 0 26px rgba(92,203,95,.3)}
+  .counter strong{color:var(--gold-hi);text-shadow:0 0 30px rgba(92,203,95,.4)}
+  .recent li,.pres button{background:rgba(255,255,255,.045);border-left-color:rgba(220,245,180,.3)}
+  .recent li:hover{background:rgba(166,224,112,.1)}
+  .recent li.sel{background:rgba(166,224,112,.12);box-shadow:inset 0 0 0 1px rgba(166,224,112,.5)}
+  .recent li.none,.recent li.none:hover{background:rgba(255,255,255,.03)}
+  input.in,select.in{background:rgba(3,8,4,.5);border-color:var(--glass-edge);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  input.in:focus{border-color:var(--green-hi);box-shadow:0 0 0 3px rgba(92,203,95,.22)}
+  select.in option{background:#070d07}
+  button.go,button.add,button.approve{background:var(--doom-btn);color:#071205;box-shadow:0 0 20px rgba(92,203,95,.28),inset 0 1px 0 rgba(255,255,255,.55)}
+  button.ghost,button.edit{background:rgba(255,255,255,.05);border-color:var(--glass-edge);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  button.ghost:hover,button.edit:hover{border-color:var(--green-hi);background:rgba(166,224,112,.08)}
+  .top .race-open{border-color:rgba(166,224,112,.6);background:rgba(92,203,95,.14);color:var(--gold-hi);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 0 18px rgba(92,203,95,.16)}
+  .top .race-open:hover{background:rgba(92,203,95,.24)}
+  .stat.total{border-color:rgba(166,224,112,.45)}
+  .ring{border-color:rgba(166,224,112,.75)}
+  .ring::after{border-color:rgba(166,224,112,.6)}
+  .table{border-color:var(--glass-edge);background:rgba(4,10,5,.35)}
+  th{background:rgba(8,16,8,.9);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+  tbody tr:hover td{background:rgba(166,224,112,.06)}
+  tr.in td{background:rgba(166,224,112,.08)}
+  .notice{background:rgba(166,224,112,.07);border-color:rgba(166,224,112,.4)}
+</style>
+<style id="pro">
+  /* ---------- the console look: calm dark surfaces, one emerald accent, clear type, status in colour ---------- */
+  :root{
+    --bg:#05080a; --s1:rgba(13,19,17,.9); --s2:rgba(18,26,23,.96); --s3:rgba(255,255,255,.035);
+    --bd:rgba(255,255,255,.075); --bd2:rgba(255,255,255,.13);
+    --ink:#eef3ef; --muted:#8d9b93; --dim:#56645d;
+    --acc:#4ade80; --acc-soft:rgba(74,222,128,.12); --acc-line:rgba(74,222,128,.38);
+    --warn:#fbbf24; --warn-soft:rgba(251,191,36,.12); --bad:#f87171; --bad-soft:rgba(248,113,113,.12);
+    --ok:#4ade80; --gold:#4ade80; --gold-hi:#d9f99d; --green-hi:#86efac;
+    --head:Saira,"Arial Black",sans-serif; --mono:ui-monospace,"SF Mono",Consolas,monospace;
+  }
+  body{background:var(--bg);font-family:Inter,system-ui,sans-serif}
+  body::before{background:
+    radial-gradient(1100px 560px at 88% -12%,rgba(74,222,128,.11),transparent 62%),
+    radial-gradient(900px 520px at -12% 112%,rgba(34,197,94,.07),transparent 60%),
+    linear-gradient(180deg,rgba(5,8,10,.86),rgba(5,8,10,.95)),var(--doom-art,none) 70% 30%/cover no-repeat,var(--bg)}
+  .card,.stage,.recent,.stat{background:var(--s1);border:1px solid var(--bd);border-radius:16px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.045),0 12px 32px rgba(0,0,0,.38);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+  .wrap{padding:18px clamp(14px,1.8vw,30px) 22px}
+  .board{gap:16px;grid-template-rows:auto minmax(clamp(360px,54vh,720px),auto) auto auto}
+  .lanes,.stage.preview{min-height:clamp(360px,54vh,720px)}
+  .lanes{gap:14px}
+
+  /* ---------- header: brand, event, actions, live count ---------- */
+  .board .top{padding:14px 18px;border-radius:16px;border:1px solid var(--bd);background:var(--s1);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.045),0 12px 32px rgba(0,0,0,.38);gap:18px;flex-wrap:wrap}
+  .board .top img{width:128px;filter:none}
+  .board .top .title{flex:1;min-width:240px;padding-left:18px;border-left:1px solid var(--bd2)}
+  .board .top .kicker{margin:0 0 4px;font:600 11px Inter,sans-serif;letter-spacing:.24em;color:var(--acc)}
+  .board .top h1{font-family:var(--head);font-stretch:125%;font-weight:800;font-size:clamp(19px,1.6vw,26px);letter-spacing:.05em;text-shadow:none}
+  .board .top .db{margin:6px 0 0;font-size:12.5px;color:var(--muted)}
+  .board .top .db b{color:var(--ink)}
+  .board .top .db a{margin-left:8px;color:var(--acc);font-weight:600;text-decoration:none}
+  .board .top .db a:hover{text-decoration:underline}
+  .board .top .db.desk{margin-top:2px;color:var(--muted)}
+  .board .top .race-open,.board .top .game-open,.board .top .tickets-open{display:inline-flex;align-items:center;gap:9px;padding:10px 14px;
+    border-radius:10px;border:1px solid var(--bd2);background:var(--s3);color:var(--ink);font:600 13px Inter,sans-serif;letter-spacing:.01em;
+    text-transform:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;transition:border-color .15s,background .15s,transform .15s}
+  .board .top .race-open:hover,.board .top .game-open:hover,.board .top .tickets-open:hover{border-color:var(--acc-line);background:var(--acc-soft);transform:translateY(-1px)}
+  .board .top button svg{width:17px;height:17px;flex:none;fill:none;stroke:var(--acc);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .board .top .counter{min-width:230px;padding:12px 16px 14px;border-radius:12px;text-align:left;font-family:Inter,sans-serif;
+    border:1px solid var(--acc-line);background:linear-gradient(135deg,rgba(74,222,128,.16),rgba(74,222,128,.03) 70%)}
+  .board .top .counter small{margin:0 0 2px;font-size:11px;font-weight:600;letter-spacing:.2em;color:var(--green-hi)}
+  .board .top .counter .cnum{display:flex;align-items:baseline;gap:6px}
+  .board .top .counter strong{font-family:var(--head);font-stretch:125%;font-weight:800;font-size:clamp(34px,3vw,46px);line-height:1.05;color:#fff;text-shadow:0 0 24px rgba(74,222,128,.35)}
+  .board .top .counter span{margin:0;font-size:18px;font-weight:600;color:var(--muted)}
+  .board .top .counter em{margin-left:auto;font-style:normal;font-size:13px;font-weight:700;color:var(--acc)}
+  .board .top .meter{height:6px;margin-top:10px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
+  .board .top .meter i{display:block;height:100%;width:0;border-radius:inherit;background:linear-gradient(90deg,#22c55e,#86efac);
+    box-shadow:0 0 12px rgba(74,222,128,.6);transition:width .6s cubic-bezier(.2,.8,.2,1)}
+
+  /* ---------- section titles ---------- */
+  .phead h3,.recent h3,.list h3{font:700 12px Inter,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+  .phead{top:14px;left:18px;right:14px}
+
+  /* ---------- the door phones' windows ---------- */
+  .lanes .stage{border-radius:16px}
+  .lanes .phead h3{display:flex;align-items:center;gap:10px;font-size:12px}
+  .lanes .phead h3::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 4px rgba(74,222,128,.15),0 0 10px var(--acc)}
+  .lanes .ring,.stage .ring{width:68px;height:68px;border:2px solid rgba(74,222,128,.5);display:grid;place-items:center}
+  .lanes .ring::before{content:"";width:14px;height:14px;border-radius:50%;background:var(--acc);box-shadow:0 0 16px var(--acc)}
+  .lanes .ring::after,.stage .ring::after{border:2px solid rgba(74,222,128,.45)}
+  .lanes .idle h2{margin:20px 0 0;font-family:var(--head);font-stretch:125%;font-weight:800;font-size:clamp(20px,4.2cqw,34px);letter-spacing:.16em;color:var(--ink)}
+  .lanes .idle h2::after{content:"Waiting for the next scan";display:block;margin-top:8px;font:500 13px Inter,sans-serif;letter-spacing:0;text-transform:none;color:var(--muted)}
+  .lanes .idle .who{display:inline-block;margin-top:12px;padding:4px 11px;border-radius:99px;border:1px solid var(--bd2);background:var(--s3);
+    font:600 12px var(--mono);letter-spacing:.04em;color:var(--muted)}
+
+  /* ---------- a scan ---------- */
+  .stage .pop{border-radius:16px;border:1px solid var(--bd2);background:var(--s2);box-shadow:0 20px 60px rgba(0,0,0,.5);-webkit-backdrop-filter:none;backdrop-filter:none}
+  .stage .pop .badge{font:700 clamp(12px,2.1cqw,16px) Inter,sans-serif;letter-spacing:.14em;text-transform:uppercase;padding:8px 16px;border-radius:99px}
+  .stage .pop .name{font-family:var(--head);font-stretch:125%;font-weight:800;letter-spacing:.01em;line-height:1.02}
+  .stage .pop .nums small{font:600 clamp(10px,1.6cqw,13px) Inter,sans-serif;letter-spacing:.18em;color:var(--muted)}
+  .stage .pop .nums strong{font-family:var(--mono);font-weight:700;letter-spacing:.06em;color:var(--gold-hi)}
+  .stage .pop .co{font-weight:600;letter-spacing:.1em;color:var(--muted)}
+  .stage .pop .again{font:600 clamp(10px,1.6cqw,12px) Inter,sans-serif;letter-spacing:.16em;color:var(--muted)}
+  .pop.ok{border-color:rgba(74,222,128,.55);box-shadow:0 0 0 1px rgba(74,222,128,.2),0 0 70px rgba(74,222,128,.16),0 20px 60px rgba(0,0,0,.5)}
+  .pop.ok .badge{background:var(--acc-soft);color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc-line)}
+  .pop.already{border-color:rgba(251,191,36,.6);box-shadow:0 0 70px rgba(251,191,36,.14),0 20px 60px rgba(0,0,0,.5)}
+  .pop.already .badge{background:var(--warn-soft);color:var(--warn);box-shadow:inset 0 0 0 1px rgba(251,191,36,.4)}
+  .pop.notfound,.pop.pending,.pop.declined{border-color:rgba(248,113,113,.6);box-shadow:0 0 70px rgba(248,113,113,.14),0 20px 60px rgba(0,0,0,.5)}
+  .pop.notfound .badge,.pop.pending .badge,.pop.declined .badge{background:var(--bad-soft);color:var(--bad);box-shadow:inset 0 0 0 1px rgba(248,113,113,.4)}
+  .pop a.idopen,td a.idlink,.dlg .idbox a{color:var(--acc);font-weight:600}
+
+  /* ---------- Preview and Recent ---------- */
+  .preview .idle .eye{border:1px dashed var(--bd2);background:var(--s3)}
+  .preview .idle .eye svg{stroke:var(--acc)}
+  .preview .idle p{color:var(--muted)}
+  .psearch .in{border-radius:10px}
+  .pres{border-radius:12px;border-color:var(--bd2);background:#0c1210}
+  .recent{padding:18px}
+  .recent .rhead{margin-bottom:12px}
+  .recent ol{gap:8px}
+  .recent li{position:relative;padding:11px 12px 11px 32px;border-radius:10px;border:1px solid var(--bd);border-left:1px solid var(--bd);background:var(--s3)}
+  .recent li::before{content:"";position:absolute;left:13px;top:17px;width:8px;height:8px;border-radius:50%;background:var(--dim)}
+  .recent li.ok::before{background:var(--acc);box-shadow:0 0 8px var(--acc)}
+  .recent li.already::before{background:var(--warn);box-shadow:0 0 8px var(--warn)}
+  .recent li.notfound::before,.recent li.pending::before,.recent li.declined::before{background:var(--bad);box-shadow:0 0 8px var(--bad)}
+  .recent li b{font-size:14.5px;font-weight:600}
+  .recent li span{font-size:12.5px;color:var(--muted)}
+  .recent li:hover{background:rgba(74,222,128,.06);border-color:var(--acc-line)}
+  .recent li.sel{background:rgba(74,222,128,.08);box-shadow:inset 0 0 0 1px var(--acc-line)}
+  .recent li.none,.recent li.none:hover{padding-left:12px;background:transparent;border-style:dashed;color:var(--muted)}
+  .recent li.none::before{display:none}
+  button.link{color:var(--muted);text-decoration:none;font-weight:600}
+  button.link:hover{color:var(--acc)}
+
+  /* ---------- guest list ---------- */
+  .list{padding:20px}
+  .stats{grid-template-columns:repeat(auto-fit,minmax(124px,1fr));gap:10px;margin:14px 0 16px}
+  .stat,button.stat{position:relative;overflow:hidden;padding:13px 16px 14px 18px;border-radius:12px;background:var(--s3);border:1px solid var(--bd);
+    box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+  .stat::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:var(--dim)}
+  .stat small{font:600 11px Inter,sans-serif;letter-spacing:.1em;color:var(--muted);margin-bottom:4px}
+  .stat strong{font-family:var(--head);font-stretch:125%;font-weight:800;font-size:26px;color:var(--ink)}
+  .stat strong span{font-family:Inter,sans-serif;font-size:14px;font-weight:600}
+  .stat[data-k=registered]::before{background:#93c5fd}
+  .stat[data-k=approved]::before{background:var(--acc)}
+  .stat[data-k=pending-approval]::before{background:var(--warn)}
+  .stat[data-k=pending-approval] strong{color:var(--warn)}
+  .stat[data-k=declined]::before{background:var(--bad)}
+  .stat[data-k=checked-in]::before{background:#86efac;box-shadow:0 0 10px #86efac}
+  .stat[data-k=checked-in] strong{color:var(--green-hi)}
+  .stat[data-k=not-yet]::before{background:#cbd5e1}
+  .stat[data-k=company]::before{background:#c4b5fd}
+  .stat.total strong{color:#fff}
+  button.stat:hover{border-color:var(--bd2);background:rgba(255,255,255,.055);transform:translateY(-1px)}
+  button.stat.on{border-color:var(--acc-line);background:var(--acc-soft);box-shadow:inset 0 0 0 1px var(--acc-line)}
+  button.stat.on small{color:var(--green-hi)}
+  .tools{gap:8px;margin-bottom:12px}
+  input.in,select.in{border-radius:10px;border:1px solid var(--bd2);background:rgba(255,255,255,.03);font-size:14px;color:var(--ink);
+    -webkit-backdrop-filter:none;backdrop-filter:none}
+  .tools input.in,.tools select.in{padding:10px 12px}
+  input.in:focus,select.in:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(74,222,128,.18)}
+  select.in option{background:#0c1210}
+  button.add,button.go,button.approve{border:0;border-radius:10px;background:var(--acc);color:#052e14;font-family:Inter,sans-serif;font-weight:700;
+    letter-spacing:.02em;text-transform:none;box-shadow:0 0 0 1px rgba(74,222,128,.5),0 8px 22px rgba(74,222,128,.22)}
+  button.add:hover,button.go:hover,button.approve:hover{background:#6ee7a0}
+  .tools button.add{padding:10px 16px;font-size:13.5px}
+  button.ghost,button.edit{border:1px solid var(--bd2);background:var(--s3);color:var(--ink);-webkit-backdrop-filter:none;backdrop-filter:none}
+  button.ghost:hover,button.edit:hover{border-color:var(--acc-line);background:var(--acc-soft)}
+  .tools button.ghost{padding:10px 14px;font-size:13px}
+  button.decline,button.danger{border:1px solid rgba(248,113,113,.45);background:var(--bad-soft);color:#fecaca}
+  button.decline:hover,button.danger:hover{background:rgba(248,113,113,.2)}
+  td.act button{padding:6px 11px;font-size:12.5px;border-radius:8px}
+  .shown{font-size:12.5px;color:var(--muted)}
+  .notice{border-radius:12px;border:1px solid var(--acc-line);background:var(--acc-soft);font-size:13.5px}
+  .notice.warn{border-color:rgba(251,191,36,.45);background:var(--warn-soft)}
+  .notice::before{content:"\2713";flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;background:var(--acc);color:#052e14}
+  .notice.warn::before{content:"!";background:var(--warn);color:#3b2700}
+  .table{max-height:560px;border:1px solid var(--bd);border-radius:12px;background:rgba(0,0,0,.22)}
+  th{padding:11px 12px;background:#0b110f;font:600 11px Inter,sans-serif;letter-spacing:.08em;color:var(--muted);border-bottom:1px solid var(--bd2);
+    -webkit-backdrop-filter:none;backdrop-filter:none}
+  th.sortable:hover{color:var(--ink)}
+  th.sortable.sorted{color:var(--acc)}
+  td{padding:10px 12px;border-bottom:1px solid var(--bd);font-size:13.5px}
+  tbody tr:nth-child(even) td{background:rgba(255,255,255,.014)}
+  tbody tr:hover td{background:rgba(74,222,128,.05)}
+  tr.in td{background:rgba(74,222,128,.045)}
+  td.ref{font-family:var(--mono);font-size:13px;letter-spacing:.04em;color:var(--gold-hi)}
+  td.in{color:var(--green-hi);font-weight:600}
+  .pill{display:inline-flex;align-items:center;gap:7px;padding:4px 10px;border-radius:99px;font-size:12px;font-weight:700;letter-spacing:.02em;
+    background:rgba(255,255,255,.06);color:var(--muted);box-shadow:inset 0 0 0 1px var(--bd2);white-space:nowrap}
+  .pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+  .pill.approved,.pill.sent{background:var(--acc-soft);color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc-line)}
+  .pill.pending{background:var(--warn-soft);color:var(--warn);box-shadow:inset 0 0 0 1px rgba(251,191,36,.4)}
+  .pill.declined,.pill.failed{background:var(--bad-soft);color:var(--bad);box-shadow:inset 0 0 0 1px rgba(248,113,113,.4)}
+  .pill.failed{cursor:help}
+  td.approved,td.pending,td.declined{color:inherit;font-weight:inherit}
+  select.hero-pick{padding:6px 8px;font-size:12.5px;border-radius:8px}
+  td.tkcell .tkbtn{border-radius:8px;border-color:var(--acc-line);background:var(--acc-soft);color:var(--green-hi);font-weight:600}
+  #rows mark{background:rgba(74,222,128,.28)}
+  .foot{padding:4px 2px;font-size:12.5px}
+  .foot .dot{background:var(--acc);box-shadow:0 0 0 4px rgba(74,222,128,.15),0 0 10px var(--acc)}
+
+  /* ---------- sign-in and the guest window ---------- */
+  .login{background:var(--s1)}
+  .login .kicker{font:600 11px Inter,sans-serif;letter-spacing:.24em;color:var(--acc)}
+  .login h1{font-family:var(--head);font-stretch:125%;font-weight:800;font-size:34px;letter-spacing:.04em}
+  .login .dots i{background:var(--acc)}
+  .login button.go{padding:13px 16px;font-size:15px}
+  dialog.dlg,dialog.idview{border-radius:16px;border:1px solid var(--bd2);background:#0c1210;box-shadow:0 30px 80px rgba(0,0,0,.7);-webkit-backdrop-filter:none;backdrop-filter:none}
+  .dlg h3{font-family:var(--head);font-stretch:125%;font-weight:800;font-size:19px;letter-spacing:.06em}
+  .dlg .meta b{color:var(--gold-hi)}
+  .dlg label{font-size:11px;letter-spacing:.1em;color:var(--muted)}
+  .dlg .acts button.go{padding:11px 24px}
+  .dlg .acts button{padding:10px 14px;font-size:13px}
+
+  @media (max-width:1200px){ .board .top .counter{min-width:200px} }
+  @media (max-width:900px){
+    .board .top .title{padding-left:0;border-left:0;min-width:100%}
+    .board .top .counter{flex:1 1 100%}
+  }
+
+  /* ---------- the entry page: art and the event on the left, the sign-in on the right ---------- */
+  .wrap > .card.login{width:min(1120px,100%);max-width:none;margin:auto;padding:0;display:grid;grid-template-columns:1.12fr 1fr;
+    min-height:min(640px,calc(100vh - 60px));overflow:hidden;text-align:left;border-radius:22px;border:1px solid var(--bd2);
+    background:var(--s2);box-shadow:0 40px 100px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.05)}
+  html.resuming #resuming{display:grid}
+  .lg-brand{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:28px;padding:40px 42px;min-height:300px;
+    background:linear-gradient(180deg,rgba(5,8,10,.55) 0%,rgba(5,8,10,.08) 34%,rgba(5,8,10,.55) 66%,rgba(5,8,10,.95) 100%),
+      linear-gradient(90deg,rgba(5,8,10,0) 60%,rgba(5,8,10,.65)),var(--doom-art,none) 58% center/cover no-repeat,#0b120e}
+  .lg-brand::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset -1px 0 0 var(--bd2)}
+  .lg-logo{width:150px;height:auto;filter:drop-shadow(0 6px 18px rgba(0,0,0,.6))}
+  .lg-kicker{margin:0 0 8px;font:700 11px Inter,sans-serif;letter-spacing:.26em;text-transform:uppercase;color:var(--acc)}
+  .lg-title{margin:0;font-family:var(--head);font-stretch:125%;font-weight:800;font-size:clamp(26px,3vw,40px);line-height:1.05;letter-spacing:.03em;
+    text-transform:uppercase;color:#fff;text-shadow:0 2px 24px rgba(0,0,0,.7),0 0 30px rgba(74,222,128,.25)}
+  .lg-feats{list-style:none;margin:22px 0 0;padding:0;display:grid;gap:9px}
+  .lg-feats li{display:flex;align-items:center;gap:10px;font-size:13.5px;color:#e6eee9;text-shadow:0 1px 10px rgba(0,0,0,.8)}
+  .lg-feats li::before{content:"";width:18px;height:18px;flex:none;border-radius:50%;background:var(--acc-soft);
+    box-shadow:inset 0 0 0 1px var(--acc-line);
+    -webkit-mask:none;background-image:radial-gradient(circle,var(--acc) 0 3px,transparent 3.5px)}
+  .lg-form{display:flex;flex-direction:column;justify-content:center;padding:48px clamp(28px,4vw,56px)}
+  .lg-form .kicker{margin:0 0 10px;font:700 11px Inter,sans-serif;letter-spacing:.26em;color:var(--acc)}
+  .wrap > .card.login h1{margin:0;font-family:var(--head);font-stretch:125%;font-weight:800;font-size:clamp(28px,2.6vw,36px);letter-spacing:.02em;
+    text-transform:none;color:#fff}
+  .wrap > .card.login p.lead{margin:10px 0 28px;font-size:14px;line-height:1.55;color:var(--muted)}
+  .wrap > .card.login form{display:grid;gap:16px}
+  .lg-field{display:grid;gap:7px;font:600 12px Inter,sans-serif;letter-spacing:.04em;color:#c9d4cd}
+  .lg-field .in{padding:13px 14px;font-size:15px;border-radius:11px;background:rgba(255,255,255,.04)}
+  .lg-pw{position:relative}
+  .lg-pw .in{padding-right:70px}
+  .lg-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);padding:7px 10px;border:0;border-radius:8px;background:transparent;
+    color:var(--muted);font:600 12px Inter,sans-serif}
+  .lg-eye:hover{color:var(--acc);background:var(--acc-soft)}
+  .wrap > .card.login button.go{margin-top:6px;padding:14px 16px;font-size:15px;border-radius:11px}
+  .wrap > .card.login .err{padding:10px 12px;border-radius:10px;background:var(--bad-soft);box-shadow:inset 0 0 0 1px rgba(248,113,113,.35);color:#fecaca}
+  .lg-foot{margin-top:26px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:var(--dim)}
+  .lg-foot .lg-secure{display:inline-flex;align-items:center;gap:7px}
+  .lg-foot .lg-secure::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--acc);box-shadow:0 0 8px var(--acc)}
+  #resuming .lg-form{align-items:flex-start}
+  #resuming .dots{justify-content:flex-start;margin:4px 0 22px}
+  #resuming .dots i{width:9px;height:9px}
+  #resuming button.link{padding:0;color:var(--muted);text-decoration:underline}
+  body:has(.wrap > .card.login:not([hidden])) .wrap{justify-content:center}
+  @media (max-width:820px){
+    .wrap > .card.login{grid-template-columns:1fr;min-height:0;border-radius:18px}
+    .lg-brand{min-height:250px;padding:26px 24px}
+    .lg-feats{display:none}
+    .lg-form{padding:30px 24px 32px}
+  }
+</style>
+<?!= include_('DoomArt') ?>
+<script>try { if (localStorage.getItem('bs-admin-login')) document.documentElement.classList.add('resuming'); } catch (e) {}</script>
+</head>
+<body>
+<main class="wrap">
+
+  <section class="card login" id="login">
+    <div class="lg-brand">
+      <img class="lg-logo" src="<?!= logoSrc() ?>" alt="Block Screening">
+      <div class="lg-copy">
+        <p class="lg-kicker">Admin console</p>
+        <h2 class="lg-title"><?= cfg.event.film ?></h2>
+        <ul class="lg-feats">
+          <li>Live check-ins from every door</li>
+          <li>Approvals and e-tickets</li>
+          <li>Turtle race and Doom's Adventure</li>
+        </ul>
+      </div>
+    </div>
+    <div class="lg-form">
+      <p class="kicker">Admin · Check-ins</p>
+      <h1>Sign in</h1>
+      <p class="lead">For admins: live check-ins and the guest list. Door staff use the scanner link.</p>
+      <form id="loginForm">
+        <label class="lg-field">Username<input class="in" id="user" autocomplete="username" autocapitalize="off" placeholder="e.g. admin1"></label>
+        <label class="lg-field">Password<span class="lg-pw"><input class="in" id="pw" type="password" autocomplete="current-password" placeholder="Your password"><button class="lg-eye" id="pwShow" type="button" aria-label="Show the password">Show</button></span></label>
+        <button class="go" id="open" type="submit">Open</button>
+        <p class="err" id="loginMsg" hidden></p>
+      </form>
+      <div class="lg-foot"><span class="lg-secure">One device per login</span><span><?= cfg.version ?></span></div>
+    </div>
+  </section>
+
+  <section class="card login" id="resuming">
+    <div class="lg-brand">
+      <img class="lg-logo" src="<?!= logoSrc() ?>" alt="Block Screening">
+      <div class="lg-copy">
+        <p class="lg-kicker">Admin console</p>
+        <h2 class="lg-title"><?= cfg.event.film ?></h2>
+        <ul class="lg-feats">
+          <li>Live check-ins from every door</li>
+          <li>Approvals and e-tickets</li>
+          <li>Turtle race and Doom's Adventure</li>
+        </ul>
+      </div>
+    </div>
+    <div class="lg-form">
+      <p class="kicker">Admin · Check-ins</p>
+      <h1>Welcome back</h1>
+      <p class="lead" id="resumeMsg">Signing you back in…</p>
+      <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+      <button class="link" id="resumeOther" type="button">Sign in with another account</button>
+    </div>
+  </section>
+  <script>
+    (function(){ var b = document.getElementById('pwShow'), p = document.getElementById('pw');   // show / hide the password
+      b.addEventListener('click', function(){ var show = p.type === 'password'; p.type = show ? 'text' : 'password'; b.textContent = show ? 'Hide' : 'Show';
+        b.setAttribute('aria-label', show ? 'Hide the password' : 'Show the password'); p.focus(); }); })();
+  </script>
+
+  <section class="board" id="board" hidden>
+    <header class="top">
+      <img data-logo src="<?!= logoSrc() ?>" alt="Block Screening">
+      <div class="title">
+        <p class="kicker">Exclusive Block Screening</p>
+        <h1><?= cfg.event.film ?></h1>
+        <p class="db" id="dbInfo" hidden></p>
+        <p class="db desk" id="deskInfo" hidden></p>
+      </div>
+      <button class="race-open" id="raceOpen" type="button" title="A race of the guests (20 seconds to 1 minute)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V4"/><path d="M4 4h12l-2 4 2 4H4"/></svg>Turtle race</button>
+      <button class="game-open" id="gameOpen" type="button" title="The guests' game: its QR code and the scores"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r=".6"/><circle cx="18" cy="13.5" r=".6"/></svg>Doom's Adventure</button>
+      <button class="tickets-open" id="ticketsOpen" type="button" title="Every registered guest's e-ticket"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v12" stroke-dasharray="2 2"/></svg>Tickets</button>
+      <div class="counter"><small>Checked in</small><div class="cnum"><strong id="arrived">0</strong><span>/ <b id="total">0</b></span><em id="pct">0%</em></div><div class="meter"><i id="meter"></i></div></div>
+    </header>
+
+    <!-- four Ready windows (filled in by the script): several door phones can scan at the same time -->
+    <div class="lanes" id="lanes"></div>
+
+    <!-- a scan clicked in Recent is shown here, so the Ready area stays free for new scans -->
+    <div class="stage preview">
+      <div class="phead"><h3>Preview</h3><button class="link" id="prevClose" type="button" hidden>Close</button></div>
+      <div class="psearch">
+        <input class="in" id="prevQ" type="search" placeholder="Find a guest: name, email, reservation no., company" autocomplete="off">
+        <div class="pres" id="prevRes" hidden></div>
+      </div>
+      <div class="idle" id="prevIdle">
+        <div class="eye"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></div>
+        <p>Search a guest above, or click a scan in <b>Recent</b>, to see it here.</p>
+      </div>
+      <div class="pop" id="prev" hidden></div>
+    </div>
+
+    <aside class="recent">
+      <div class="rhead"><h3>Recent</h3><button class="link" id="clearRecent" type="button">Clear</button></div>
+      <ol id="recent"><li class="none">No scans yet.</li></ol>
+    </aside>
+
+    <section class="card list">
+      <h3>Guest list</h3>
+      <div class="stats" id="stats"></div>
+      <div class="tools">
+        <button class="add" id="add" type="button">+ Add guest</button>
+        <input class="in" id="q" type="search" placeholder="Search name, email, reservation no.…">
+        <select class="in" id="co"></select>
+        <select class="in" id="st">
+          <option value="">Everyone</option>
+          <option value="pending" data-approval>Pending approval</option>
+          <option value="approved" data-approval>Approved</option>
+          <option value="declined" data-approval>Declined</option>
+          <option value="in">Checked in</option>
+          <option value="out">Not checked in yet</option>
+          <option value="notyet" data-approval>Approved, not in yet</option>
+        </select>
+        <button class="ghost" id="refresh" type="button">Refresh</button>
+        <button class="ghost" id="csv" type="button">Download CSV</button>
+      </div>
+      <div class="notice" id="notice" hidden></div>
+      <p class="shown" id="shown">Loading the guest list…</p>
+      <div class="table"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div>
+    </section>
+
+    <footer class="foot" id="foot">
+      <span class="dot"></span><span id="liveText">Live</span>
+      <span class="sp"></span>
+      <button class="link" id="sound" type="button">Sound: on</button>
+      <button class="link" id="signOut" type="button">Sign out</button>
+    </footer>
+  </section>
+
+  <!-- add a guest, or edit / delete / check in one from the list -->
+  <dialog class="dlg" id="dlg">
+    <form id="dlgForm" novalidate>
+      <h3 id="dlgTitle">Add guest</h3>
+      <p class="meta" id="dlgMeta"></p>
+      <div class="idbox" id="dlgId" hidden><img class="idpic" id="dlgIdImg" alt="Company ID"><a id="dlgIdLink" target="_blank" rel="noopener">Open company ID</a></div>
+      <div class="fields">
+        <label data-f="name">Full name *<input class="in" name="name" maxlength="120" autocomplete="off"></label>
+        <label data-f="email">Email<input class="in" name="email" type="email" maxlength="120" autocomplete="off"></label>
+        <label data-f="phone">Contact number<input class="in" name="phone" maxlength="20" inputmode="tel" autocomplete="off"></label>
+        <label data-f="company">Company<input class="in" name="company" maxlength="120" list="coList" autocomplete="off"></label>
+        <label data-f="designation">Designation<input class="in" name="designation" maxlength="120" autocomplete="off"></label>
+        <label data-f="department">Department<input class="in" name="department" maxlength="120" autocomplete="off"></label>
+      </div>
+      <datalist id="coList"></datalist>
+      <p class="err" id="dlgMsg" hidden></p>
+      <div class="acts">
+        <button class="danger" id="dlgDelete" type="button">Delete guest</button>
+        <button class="ghost" id="dlgCheck" type="button">Undo check-in</button>
+        <button class="approve" id="dlgApprove" type="button">Approve &amp; email ticket</button>
+        <button class="decline" id="dlgDecline" type="button">Decline</button>
+        <span class="sp"></span>
+        <button class="ghost" id="dlgCancel" type="button">Cancel</button>
+        <button class="go" id="dlgSave" type="submit">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+
+  <!-- the company ID, big (opened by clicking an ID picture or link) -->
+  <dialog class="idview" id="idview" aria-label="Company ID">
+    <div class="idv-head"><b id="idvTitle">Company ID</b><a id="idvOpen" target="_blank" rel="noopener">Open in Drive</a><button type="button" id="idvClose" aria-label="Close">✕</button></div>
+    <div class="idv-body" id="idvBody"></div>
+  </dialog>
+
+</main>
+
+<script>
+(() => {   // everything in its own scope, so the scanner page can be loaded in place of this one
+  const $ = s => document.querySelector(s);
+  let password = '', since = 0, session = 0, failures = 0, soundOn = true, audio = null;
+  window.CFG = <?!= JSON.stringify(cfg) ?>;   // the e-ticket drawing (Ticket file) reads the event details from here
+
+  function errText(err){ return (err && err.message ? err.message : String(err)).replace(/^Exception:\s*/, ''); }
+  // The server said this laptop isn't signed in (the password changed, or this login is now used on another device):
+  // back to the sign-in screen, saying why. Returns false for any other error.
+  const LOGGED_OUT = /incorrect (username or )?password|another device|sign in again/i;
+  function signedOut(msg){
+    if (!LOGGED_OUT.test(msg)) return false;
+    signOut(/another device|sign in again/i.test(msg) ? msg : 'The login was changed. Please sign in again.');
+    return true;
+  }
+  // The login (name:password), kept apart from the scanner page's.
+  function remember(pw){ try { pw ? localStorage.setItem('bs-admin-login', pw) : localStorage.removeItem('bs-admin-login'); } catch (e) {} }
+  function remembered(){ try { return localStorage.getItem('bs-admin-login') || ''; } catch (e) { return ''; } }
+  function resumed(){ document.documentElement.classList.remove('resuming'); }   // the sign-in or the board shows from now on
+  function company(c){ return String(c).replace(/\.$/, ''); }
+  function keepAwake(){ try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {} }
+  function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  /* ---------- sign-in ---------- */
+
+  let signing = 0;   // the newest sign-in (an answer to an older one, after a sign-out or a page switch, is ignored)
+  function signIn(pw, done){
+    const my = ++signing;
+    google.script.run
+      .withSuccessHandler(s => {
+        if (my !== signing) return;
+        password = pw; remember(pw);
+        $('#login').hidden = true; $('#board').hidden = false; resumed();
+        setCount(s.arrived, s.total);
+        const only = !!(s.desk && s.desk.listOnly);   // a guest-list-only admin: no door phones
+        $('#board').classList.toggle('list-only', only);
+        buildLanes(s.desk);   // one Ready window per door phone of this laptop
+        $('#recent').replaceChildren(el('li', 'none', 'No scans yet.'));
+        since = 0;
+        s.scans.forEach(addRecent);   // earlier scans go in the list without popping up
+        keepAwake();
+        session++;
+        if (only) live(true); else poll(session);   // (no door phones: no scans to ask for)
+        loadList();
+        autoList(session);
+        loadDbInfo();
+        done();
+      })
+      .withFailureHandler(err => { if (my === signing) done(err); })
+      .getCheckInSummary(pw);
+  }
+
+  function signOut(msg){
+    if (window.turtleRace) window.turtleRace.close();
+    if (window.ticketGallery) window.ticketGallery.close();
+    session++; signing++; remember(''); password = '';
+    $('#board').hidden = true; $('#login').hidden = false; $('#pw').value = ''; resumed();
+    $('#loginMsg').textContent = msg || ''; $('#loginMsg').hidden = !msg;
+  }
+
+  $('#loginForm').addEventListener('submit', e => {
+    e.preventDefault();
+    unlockAudio();
+    const btn = $('#open'); btn.disabled = true; btn.textContent = 'Opening…';
+    $('#loginMsg').hidden = true;
+    const login = $('#user').value.trim().toLowerCase() + ':' + $('#pw').value;
+    const fail = err => { btn.disabled = false; btn.textContent = 'Open'; $('#loginMsg').textContent = errText(err); $('#loginMsg').hidden = false; };
+    google.script.run
+      .withSuccessHandler(who => {
+        const full = who.token ? login + '|' + who.token : login;   // with this laptop's session (one device per login)
+        signIn(full, err => { btn.disabled = false; btn.textContent = 'Open'; if (err) fail(err); });
+      })
+      .withFailureHandler(fail)
+      .signIn(login, 'admin');
+  });
+
+  $('#signOut').addEventListener('click', () => signOut());
+  $('#resumeOther').addEventListener('click', () => signOut());
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && password) keepAwake(); });
+
+  /* ---------- live feed ---------- */
+
+  // Ask for new scans every 1.5 s. Backs off while the connection is down.
+  function poll(s){
+    if (s !== session) return;
+    google.script.run
+      .withSuccessHandler(list => {
+        if (s !== session) return;
+        failures = 0; live(true);
+        list.forEach(addRecent);
+        // every new scan pops up (several phones may have scanned since the last check); one sound for the lot
+        list.forEach((scan, i) => popup(scan, i < list.length - 1));
+        if (list.length) refreshListSoon();
+        setTimeout(() => poll(s), 1500);
+      })
+      .withFailureHandler(err => {
+        if (s !== session) return;
+        if (signedOut(errText(err))) return;
+        failures++; live(false);
+        setTimeout(() => poll(s), Math.min(15000, 2000 * failures));
+      })
+      .getScans(password, since);
+  }
+
+  function live(ok){
+    $('#foot').classList.toggle('down', !ok);
+    $('#liveText').textContent = ok ? 'Live' : 'Reconnecting…';
+  }
+
+  function setCount(arrived, total){
+    $('#arrived').textContent = arrived; $('#total').textContent = total;
+    const p = Number(total) > 0 ? Math.min(100, Math.round(Number(arrived) * 100 / Number(total))) : 0;   // the bar under the count
+    $('#meter').style.width = p + '%'; $('#pct').textContent = p + '%';
+  }
+
+  function addRecent(scan){
+    since = Math.max(since, scan.id);
+    setCount(scan.arrived, scan.total);
+    const list = $('#recent');
+    const none = list.querySelector('.none'); if (none) none.remove();
+    const li = el('li', scan.status);
+    // click (or Enter) shows this scan in Preview
+    li.tabIndex = 0; li.setAttribute('role', 'button'); li.title = 'Show this scan in Preview';
+    li.addEventListener('click', () => preview(scan, li));
+    li.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); preview(scan, li); } });
+    li.appendChild(el('b', '', scan.name || 'Not found: ' + scan.ref));
+    li.appendChild(el('span', '', scan.status === 'notfound' ? 'No matching reservation'
+      : scan.ref + (scan.status === 'already' ? ' · already in since ' + scan.time
+        : scan.status === 'pending' ? ' · not approved, not let in'
+        : scan.status === 'declined' ? ' · declined, not let in' : ' · ' + scan.time)));
+    list.prepend(li);
+    while (list.children.length > 12) list.lastChild.remove();
+  }
+
+  $('#clearRecent').addEventListener('click', () => {
+    if (!confirm('Clear the Recent list? Check-ins saved in the spreadsheet are not affected.')) return;
+    google.script.run
+      .withSuccessHandler(() => { closePreview(); $('#recent').replaceChildren(el('li', 'none', 'No scans yet.')); })
+      .withFailureHandler(err => alert(errText(err)))
+      .clearScans(password);
+  });
+
+  // "Spreadsheet: <name> · tab <tab>" under the title, with a link to open it.
+  function loadDbInfo(){
+    google.script.run.withSuccessHandler(d => {
+      const p = $('#dbInfo');
+      p.replaceChildren(document.createTextNode('Spreadsheet: '), el('b', '', d.name), document.createTextNode(' · tab ' + d.tab));
+      if (d.url) { const a = el('a', '', 'Open'); a.href = d.url; a.target = '_blank'; a.rel = 'noopener'; p.appendChild(a); }
+      p.hidden = false;
+    }).getDbInfo(password);
+  }
+
+  /* ---------- guest list ---------- */
+
+  let guests = null, listTimer = null, listKey = '', listAt = '', shownCount = 0;
+
+  // quiet = the automatic refresh: the table is redrawn only if something changed, and a failed try just waits for
+  // the next one.
+  function loadList(quiet, after){
+    google.script.run
+      .withSuccessHandler(d => {
+        listAt = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+        const key = JSON.stringify(d);
+        if (!quiet || key !== listKey) { listKey = key; guests = d; showList(); } else shownLine();
+        if (after) after();
+      })
+      .withFailureHandler(err => {
+        const msg = errText(err);
+        if (signedOut(msg)) return;
+        if (!quiet) $('#shown').textContent = 'Couldn’t load the guest list: ' + msg;
+        if (after) after();
+      })
+      .getResponses(password);
+  }
+
+  // New check-ins reload the list a moment later; the counter is then taken from the spreadsheet itself.
+  function refreshListSoon(){ clearTimeout(listTimer); listTimer = setTimeout(loadList, 1200); }
+
+  // The list also refreshes by itself every 10 seconds while this page is on screen, so new registrations, edits and
+  // deletions (from the registration form, another laptop or the spreadsheet itself) show up without Refresh.
+  // It waits while the edit form is open, so nothing changes under the admin's hands.
+  const LIST_EVERY = 10000;
+  let listAuto = null;
+  function autoList(s){
+    clearTimeout(listAuto);
+    listAuto = setTimeout(() => {
+      if (s !== session) return;
+      if (document.hidden || $('#dlg').open) return autoList(s);
+      let over = false;
+      const next = () => { if (over) return; over = true; if (s === session) autoList(s); };
+      setTimeout(next, 30000);   // no answer (weak signal): keep going anyway
+      loadList(true, next);
+    }, LIST_EVERY);
+  }
+  function shownLine(){
+    if (guests) $('#shown').textContent = 'Showing ' + shownCount + ' of ' + guests.rows.length + ($('#q').value.trim() && shownCount > 1 ? ' · best matches first' : '') + (listAt ? ' · updated ' + listAt : '');
+  }
+
+  // A count over the list; f (the filters it stands for: { st, co }) makes it a button that shows just those guests.
+  function stat(label, value, of, cls, f){
+    const box = el(f ? 'button' : 'div', 'stat' + (cls ? ' ' + cls : ''));
+    if (f) { box.type = 'button'; box.dataset.st = f.st || ''; box.dataset.co = f.co || ''; box.title = 'Show ' + (f.st || f.co ? 'just these guests' : 'everyone');
+      box.addEventListener('click', () => pickStat(f)); }
+    box.dataset.k = f && f.co ? 'company' : String(label).toLowerCase().replace(/[^a-z]+/g, '-');   // its colour
+    box.appendChild(el('small', '', label));
+    const s = el('strong', '', value);
+    if (of) s.appendChild(el('span', '', ' / ' + of));
+    box.appendChild(s);
+    return box;
+  }
+
+  function showList(){
+    const d = guests, ci = d.cols.checkedIn, cc = d.cols.company;
+    const arrived = ci >= 0 ? d.rows.filter(r => r[ci]).length : 0;
+    // expected = the approved guests (only they can come in); with approval off, everyone. No seat limit unless set.
+    const expected = d.rows.filter(isApproved).length;
+    const notYet = d.rows.filter(r => isApproved(r) && !(ci >= 0 && r[ci])).length;
+    setCount(arrived, d.maxSeats || expected);
+    const pending = d.approval ? d.rows.filter(r => !isApproved(r) && !isDeclined(r)).length : 0;
+    const declined = d.approval ? d.rows.filter(isDeclined).length : 0;
+    document.querySelectorAll('#st [data-approval]').forEach(o => { o.hidden = !d.approval; });
+    $('#stats').replaceChildren(
+      stat('Registered', d.rows.length, d.maxSeats > 0 ? d.maxSeats : '', 'total', {}),
+      ...(d.approval ? [stat('Approved', expected, '', '', { st: 'approved' })] : []),
+      ...(d.approval ? [stat('Pending approval', pending, '', 'pend', { st: 'pending' })] : []),
+      ...(declined ? [stat('Declined', declined, '', '', { st: 'declined' })] : []),
+      stat('Checked in', arrived, expected || '', '', { st: 'in' }),
+      stat('Not yet', notYet, '', '', { st: d.approval ? 'notyet' : 'out' }),
+      ...d.companies.slice(0, 4).map(c => stat(company(c), d.rows.filter(r => String(r[cc]).trim() === c).length, '', '', { co: c })));
+    const sel = $('#co'), keep = sel.value;
+    sel.replaceChildren(new Option('All companies', ''), ...d.companies.map(c => new Option(company(c), c)));
+    sel.value = keep; sel.hidden = cc < 0;
+    const tr = el('tr');
+    ['', '#', 'Hero'].concat(d.headers.map((h, i) => i === d.cols.ticketNo ? 'Tickets' : h)).forEach((h, i) => {   // # = row number; Hero = in the turtle race; the Ticket No. column holds the tickets
+      const th = el('th', i === 2 ? 'hero-col' : '', h);
+      if (i === 1 || i >= 3) { const key = i === 1 ? 'slot' : i - 3; th.classList.add('sortable'); th.dataset.sort = String(key); th.title = 'Sort by ' + (i === 1 ? 'row number' : h); th.addEventListener('click', () => sortBy(key)); }
+      tr.appendChild(th);
+    });
+    if (d.cols.ticketNo < 0) tr.appendChild(el('th', 'tk-col', 'E-Ticket'));   // no Ticket No. column in the Sheet: the tickets get their own column
+    $('#head').replaceChildren(tr); markSort();
+    drawList();
+    if (window.ticketGallery) window.ticketGallery.refresh();
+  }
+
+  function filteredGuests(){
+    const d = guests, ws = searchWords(), co = $('#co').value, st = $('#st').value, ci = d.cols.checkedIn;
+    const out = [];
+    d.rows.forEach((r, i) => {
+      const isIn = ci >= 0 && !!r[ci];
+      if (co && String(r[d.cols.company]).trim() !== co) return;
+      if ((st === 'in' && !isIn) || (st === 'out' && isIn) || (st === 'notyet' && (isIn || !isApproved(r)))) return;
+      if ((st === 'pending' && (isApproved(r) || isDeclined(r))) || (st === 'approved' && !isApproved(r)) || (st === 'declined' && !isDeclined(r))) return;
+      const score = ws.length ? matchScore(r, ws) : 1;
+      if (!score) return;
+      out.push({ slot: i + 1, r: r, score: score });
+    });
+    return out.sort((a, b) => (b.score - a.score) || byColumn(a, b) || a.slot - b.slot);   // best matches first, then the chosen column
+  }
+
+  // Sorting: a column header clicked sorts by it (A-Z, then Z-A, then back to the sheet's order).
+  let sortCol = null, sortDir = 1;   // 'slot' (the # column) or a column (0-based)
+  function sortBy(key){
+    if (sortCol !== key) { sortCol = key; sortDir = 1; } else if (sortDir === 1) sortDir = -1; else sortCol = null;
+    markSort(); drawList();
+  }
+  function markSort(){
+    document.querySelectorAll('#head th[data-sort]').forEach(th => { const on = sortCol !== null && String(sortCol) === th.dataset.sort;
+      th.classList.toggle('sorted', on); th.dataset.dir = on ? (sortDir === 1 ? 'up' : 'down') : ''; });
+  }
+  function byColumn(a, b){
+    if (sortCol === null) return 0;
+    if (sortCol === 'slot') return (a.slot - b.slot) * sortDir;
+    const va = String(a.r[sortCol] || '').trim(), vb = String(b.r[sortCol] || '').trim();
+    if (!va !== !vb) return va ? -1 : 1;   // empty ones last, both ways
+    return va.localeCompare(vb, undefined, { numeric: true, sensitivity: 'base' }) * sortDir;
+  }
+  const searchWords = () => $('#q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  // How well a guest matches the search (0: not at all). Every word has to be somewhere in the row; an exact
+  // reservation or ticket number counts most, then a name starting with the word, a word of the name, the start of a
+  // number, email or company, then the word anywhere in the name, email or company, then anywhere else.
+  function matchScore(r, ws){
+    const c = guests.cols, f = i => i >= 0 ? String(r[i] || '').toLowerCase().trim() : '';
+    const name = f(c.name), ref = f(c.ref), tno = f(c.ticketNo), email = f(c.email), co = f(c.company), all = r.join(' ').toLowerCase();
+    let score = 0;
+    for (const w of ws) {
+      if (all.indexOf(w) === -1) return 0;
+      score += ref === w || tno === w ? 100 : name.startsWith(w) ? 80 : name.split(/[\s.\-']+/).some(p => p.startsWith(w)) ? 70
+        : ref.startsWith(w) || tno.startsWith(w) ? 65 : email.startsWith(w) ? 60 : co.startsWith(w) ? 50
+        : name.indexOf(w) !== -1 ? 40 : email.indexOf(w) !== -1 || co.indexOf(w) !== -1 ? 30 : 10;
+    }
+    return score + (ws.length > 1 && name.indexOf(ws.join(' ')) !== -1 ? 50 : 0);   // the whole name typed
+  }
+  // Lights what the search matched in a cell's text.
+  function markText(td, ws){
+    const text = td.textContent, low = text.toLowerCase(), hits = [];
+    ws.forEach(w => { for (let i = low.indexOf(w); i !== -1; i = low.indexOf(w, i + w.length)) hits.push([i, i + w.length]); });
+    if (!hits.length) return;
+    hits.sort((a, b) => a[0] - b[0]);
+    const out = []; let at = 0;
+    hits.forEach(([a, b]) => { if (b <= at) return; a = Math.max(a, at); if (a > at) out.push(document.createTextNode(text.slice(at, a))); out.push(el('mark', '', text.slice(a, b))); at = b; });
+    if (at < text.length) out.push(document.createTextNode(text.slice(at)));
+    td.replaceChildren(...out);
+  }
+
+  // Approved by an admin (an empty Status means pending), or approval is switched off.
+  function isApproved(r){
+    const s = guests.cols.status;
+    return !guests.approval || s < 0 || /^approved$/i.test(String(r[s]).trim());
+  }
+  // Declined by an admin (final, like Approve: only a check-in can be undone).
+  function isDeclined(r){
+    const s = guests.cols.status;
+    return !!guests.approval && s >= 0 && /^declined$/i.test(String(r[s]).trim());
+  }
+
+  /* ---------- the turtle race (Race file) ---------- */
+
+  // Opens the race over the dashboard. Its turtles are the guests of this list (which keeps refreshing underneath).
+  $('#raceOpen').addEventListener('click', () => { if (window.turtleRace) window.turtleRace.open(raceGuests); });
+  $('#gameOpen').addEventListener('click', () => { if (window.gameBoard) window.gameBoard.open(() => password); });   // GameBoard file
+  $('#ticketsOpen').addEventListener('click', () => { if (window.ticketGallery) window.ticketGallery.open(ticketGuests); });   // Tickets file
+  // every registered guest, for the tickets (those with a reservation number), in the list's order
+  function ticketGuests(){
+    if (!guests) return null;
+    const c = guests.cols, text = (r, i) => i >= 0 ? String(r[i]).trim() : '';
+    return guests.rows.filter(r => text(r, c.ref)).map(r => ({ ref: text(r, c.ref), name: text(r, c.name), company: company(text(r, c.company)),
+      in: !!text(r, c.checkedIn), approved: isApproved(r), declined: isDeclined(r) }));
+  }
+  // the race's start sound, fetched from the server when the race opens (the Race file calls this)
+  window.raceSoundLoader = (ok, fail, part) => google.script.run.withSuccessHandler(ok).withFailureHandler(fail).getRaceSound(password, part);
+  function raceGuests(){
+    if (!guests) return null;
+    const c = guests.cols, text = (r, i) => i >= 0 ? String(r[i]).trim() : '';
+    return guests.rows.filter(r => text(r, c.name) && (guests.prizeEligible || {})[text(r, c.ref).toUpperCase().replace(/\s+/g, '')]).map(r => ({
+      ref: text(r, c.ref), name: text(r, c.name), company: company(text(r, c.company)),
+      in: !!text(r, c.checkedIn), approved: isApproved(r), declined: isDeclined(r),
+      hero: (guests.heroes || {})[text(r, c.ref).toUpperCase()] || ''   // a chosen Marvel hero ('' = random)
+    }));
+  }
+
+  function drawList(){
+    if (!guests) return;
+    if (document.activeElement && document.activeElement.classList.contains('hero-pick')) { drawLater = true; return; }   // (not while a hero is being chosen)
+    const d = guests, list = filteredGuests(), ws = searchWords();
+    const rows = list.map(x => {
+      const tr = el('tr', d.cols.checkedIn >= 0 && x.r[d.cols.checkedIn] ? 'in' : ''), act = el('td', 'act');
+      if (x.r[d.cols.ref]) {
+        if (!isApproved(x.r) && !isDeclined(x.r)) {   // pending: Approve or Decline (both final)
+          const a = el('button', 'approve', 'Approve'); a.type = 'button';
+          a.addEventListener('click', () => approve(x, a));
+          act.appendChild(a);
+          const n = el('button', 'decline', 'Decline'); n.type = 'button';
+          n.addEventListener('click', () => decline(x, n));
+          act.appendChild(n);
+        }
+        const b = el('button', 'edit', 'Edit'); b.type = 'button';
+        b.addEventListener('click', () => openGuest(x));
+        act.appendChild(b);
+      }
+      tr.appendChild(act);
+      [x.slot].concat(x.r).forEach((v, j) => {
+        const td = el('td', '', v);
+        if (j === d.cols.ref + 1) td.className = 'ref';
+        if (j === d.cols.checkedIn + 1 && v) td.className = 'in';
+        if (d.cols.companyId >= 0 && j === d.cols.companyId + 1 && v) {   // the company ID photo: a short link
+          td.textContent = '';
+          const a = el('a', 'idlink', 'View ID'); a.href = v; a.target = '_blank'; a.rel = 'noopener';
+          opensId(a, v, d.cols.name >= 0 ? x.r[d.cols.name] : '');
+          td.appendChild(a);
+        }
+        if (d.approval && d.cols.status >= 0 && j === d.cols.status + 1) {
+          const ok = isApproved(x.r), no = isDeclined(x.r);
+          td.textContent = '';
+          td.appendChild(el('span', 'pill ' + (ok ? 'approved' : no ? 'declined' : 'pending'), ok ? 'Approved' : no ? 'Declined' : v || 'Pending'));
+        }
+        if (d.cols.ticketNo >= 0 && j === d.cols.ticketNo + 1) ticketCell(td, x, v);
+        if (d.cols.emailed >= 0 && j === d.cols.emailed + 1 && String(v).trim()) {   // the ticket email: Sent / Not sent (the reason on hover)
+          const s = String(v).trim(), failed = /not sent/i.test(s), decline = /^decline/i.test(s);
+          td.textContent = '';
+          const p = el('span', 'pill ' + (failed ? 'failed' : decline ? '' : 'sent'), failed ? (decline ? 'Decline notice not sent' : 'Not sent') : decline ? 'Decline notice sent' : 'Sent \u00B7 ' + s);
+          if (failed) p.title = s;
+          td.appendChild(p);
+        }
+        if (ws.length && j > 0 && !td.firstElementChild && td.textContent) markText(td, ws);   // what the search matched
+        tr.appendChild(td);
+      });
+      if (d.cols.ticketNo < 0) tr.appendChild(ticketLinkCell(x));
+      tr.insertBefore(heroCell(x), tr.children[2]);
+      return tr;
+    });
+    if (!rows.length) {
+      const tr = el('tr'), td = el('td', 'empty', d.rows.length ? 'No guests match.' : 'No guests registered yet.');
+      td.colSpan = d.headers.length + (d.cols.ticketNo < 0 ? 4 : 3); tr.appendChild(td); rows.push(tr);
+    }
+    $('#rows').replaceChildren(...rows);
+    shownCount = list.length; shownLine();
+    markStats();
+  }
+  // A guest's ticket: a button that shows it, big, over the list (Tickets file). Only approved guests have one.
+  function ticketCell(td, x, number){
+    const ref = String(x.r[guests.cols.ref] || '').trim();
+    td.className = 'tkcell'; td.textContent = '';
+    if (!ref || !isApproved(x.r) || isDeclined(x.r) || !window.ticketGallery) { td.appendChild(el('span', 'tknone', '—')); td.title = isDeclined(x.r) ? 'Declined: no ticket' : 'No ticket yet'; return; }
+    const b = el('button', 'tkbtn', '🎟 View'); b.type = 'button';
+    b.title = 'Show ' + (guests.cols.name >= 0 && x.r[guests.cols.name] || ref) + '’s ticket';
+    b.addEventListener('click', () => window.ticketGallery.show(ticketGuests, ref, filteredGuests().map(y => String(y.r[guests.cols.ref] || '').trim())));
+    td.appendChild(b);
+    if (number) td.appendChild(el('span', 'tknum', number));
+  }
+  // The E-Ticket column: "View Ticket", like "View ID", opens the guest's e-ticket over the list. Only approved guests have one.
+  function ticketLinkCell(x){
+    const td = el('td', 'tkcell'), ref = String(x.r[guests.cols.ref] || '').trim();
+    if (!ref || !isApproved(x.r) || isDeclined(x.r) || !window.ticketGallery) {
+      td.appendChild(el('span', 'tknone', '—')); td.title = isDeclined(x.r) ? 'Declined: no ticket' : 'No ticket yet (not approved)'; return td;
+    }
+    const a = el('a', 'idlink', 'View Ticket'); a.href = '#'; a.setAttribute('role', 'button');
+    a.title = 'Show ' + (guests.cols.name >= 0 && x.r[guests.cols.name] || ref) + '’s e-ticket';
+    a.addEventListener('click', e => { e.preventDefault(); e.stopPropagation();
+      window.ticketGallery.show(ticketGuests, ref, filteredGuests().map(y => String(y.r[guests.cols.ref] || '').trim())); });
+    td.appendChild(a);
+    return td;
+  }
+  // A guest's hero in the turtle race: Random or one of the twelve (saved for both laptops in the "Turtle heroes" tab).
+  let drawLater = false;
+  function heroCell(x){
+    const td = el('td', 'hero-col'), ref = String(x.r[guests.cols.ref] || '').trim().toUpperCase();
+    if (!ref || !window.raceHeroes) return td;
+    const sel = el('select', 'in hero-pick'); sel.title = 'This guest’s turtle in the race';
+    sel.appendChild(new Option('Random', ''));
+    raceHeroes.HEROES.forEach(h => sel.appendChild(new Option(h.name, h.key)));
+    sel.value = (guests.heroes || {})[ref] || '';
+    sel.addEventListener('change', () => {
+      const was = (guests.heroes || {})[ref] || '';
+      sel.disabled = true;
+      google.script.run
+        .withSuccessHandler(map => { guests.heroes = map || {}; sel.disabled = false; })
+        .withFailureHandler(err => { sel.value = was; sel.disabled = false; alert('The hero could not be saved: ' + errText(err)); })
+        .setHero(password, ref, sel.value);
+    });
+    sel.addEventListener('blur', () => { if (drawLater) { drawLater = false; setTimeout(drawList, 0); } });
+    td.appendChild(sel);
+    return td;
+  }
+  // A count clicked: the list shows just those guests (the search is cleared); the same one again shows everyone.
+  function pickStat(f){
+    const st = f.st || '', co = f.co || '', again = (st || co) && $('#st').value === st && $('#co').value === co;
+    $('#st').value = again ? '' : st; $('#co').value = again ? '' : co; $('#q').value = '';
+    drawList();
+    $('#shown').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  // The count that matches the filters now is lit.
+  function markStats(){
+    const st = $('#st').value, co = $('#co').value;
+    document.querySelectorAll('#stats button.stat').forEach(b => b.classList.toggle('on', !!(st || co) && b.dataset.st === st && b.dataset.co === co));
+  }
+
+  $('#q').addEventListener('input', drawList);
+  $('#co').addEventListener('change', drawList);
+  $('#st').addEventListener('change', drawList);
+  $('#refresh').addEventListener('click', loadList);
+  $('#csv').addEventListener('click', () => {
+    if (!guests) return;
+    const cell = v => '"' + String(v).replace(/"/g, '""') + '"';
+    const lines = [['#'].concat(guests.headers)].concat(filteredGuests().map(x => [x.slot].concat(x.r))).map(r => r.map(cell).join(','));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'screening-guests.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+
+  /* ---------- add, edit and delete guests ---------- */
+  // One form for all of it: "+ Add guest" opens it empty, "Edit" on a row opens it filled in, with Delete and the
+  // check-in button. The server finds the guest by reservation number, so a list that is a bit old is still safe.
+  const FIELDS = ['name', 'email', 'phone', 'company', 'designation', 'department'];
+  let editing = null;   // the guest open in the form ({ ref, name, checkedIn }); null = adding a new one
+
+  function openGuest(x){
+    const d = guests, f = $('#dlgForm'), cell = k => x && d.cols[k] >= 0 ? x.r[d.cols[k]] : '';
+    editing = x ? { ref: cell('ref'), name: cell('name') || cell('ref'), email: cell('email'), checkedIn: cell('checkedIn'),
+                    approved: isApproved(x.r), declined: isDeclined(x.r), x: x } : null;
+    $('#dlgTitle').textContent = x ? 'Edit guest' : 'Add guest';
+    const meta = $('#dlgMeta');
+    if (x) {
+      meta.replaceChildren(document.createTextNode('Reservation no. '), el('b', '', editing.ref),
+        document.createTextNode(
+          (d.approval ? ' · ' + (editing.approved ? 'Approved' : editing.declined ? 'Declined' : 'Pending approval') : '') +
+          ' · ' + (editing.checkedIn ? 'Checked in ' + editing.checkedIn : 'Not checked in yet')));
+    } else {
+      meta.textContent = 'A reservation number is made when you save' + (d.approval ? ', and the guest is approved straight away' : '') +
+        '. With an email address, their ticket is emailed to them; you can also copy their ticket link.';
+    }
+    // the photo of their company ID (from the registration form), to check before approving
+    const idUrl = cell('companyId');
+    $('#dlgId').hidden = !idUrl;
+    if (idUrl) {
+      $('#dlgIdLink').href = idUrl;
+      $('#dlgIdLink').onclick = $('#dlgIdImg').onclick = e => { e.preventDefault(); showId(idUrl, cell('name')); };
+      const img = $('#dlgIdImg'), pic = idPicture(idUrl);
+      img.onerror = () => { img.hidden = true; };
+      img.hidden = !pic;
+      if (pic) img.src = pic;
+    }
+    FIELDS.forEach(k => {
+      f.elements[k].value = cell(k);
+      f.querySelector('[data-f="' + k + '"]').hidden = d.cols[k] < 0 && k !== 'name';   // the sheet has no such column
+    });
+    $('#coList').replaceChildren(...d.companies.map(c => new Option(c, c)));
+    $('#dlgDelete').hidden = !x;
+    // "Check in now" only for approved guests (as at the door); "Undo check-in" whenever they are checked in
+    $('#dlgCheck').hidden = !x || d.cols.checkedIn < 0 || (!editing.checkedIn && d.approval && !editing.approved);
+    $('#dlgCheck').textContent = editing && editing.checkedIn ? 'Undo check-in' : 'Check in now';
+    $('#dlgApprove').hidden = !x || !d.approval || editing.declined;   // approved: Resend ticket email; declined: final
+    $('#dlgApprove').className = editing && editing.approved ? 'ghost' : 'approve';
+    $('#dlgApprove').textContent = editing && editing.approved ? 'Resend ticket email' : 'Approve & email ticket';
+    $('#dlgDecline').hidden = !x || !d.approval || editing.declined || editing.approved;   // only while pending (final)
+    $('#dlgMsg').hidden = true; dlgBusy(false);
+    $('#dlg').showModal(); f.elements.name.focus();
+  }
+
+  function dlgBusy(on, label){
+    ['#dlgSave', '#dlgDelete', '#dlgCheck', '#dlgApprove', '#dlgDecline', '#dlgCancel'].forEach(s => { $(s).disabled = on; });
+    $('#dlgSave').textContent = on && label ? label : 'Save';
+  }
+  function dlgFail(err){
+    dlgBusy(false);
+    const msg = errText(err);
+    if (LOGGED_OUT.test(msg)) { $('#dlg').close(); return signedOut(msg); }
+    $('#dlgMsg').textContent = msg; $('#dlgMsg').hidden = false;
+  }
+  function dlgDone(text, link, warn){ $('#dlg').close(); notice(text, link, warn); loadList(); }
+
+  $('#add').addEventListener('click', () => {
+    if (!guests) return;
+    const max = guests.maxSeats;
+    if (max > 0 && guests.rows.length >= max && !confirm('All ' + max + ' seats are taken. Add this guest anyway?')) return;
+    openGuest(null);
+  });
+  $('#dlgCancel').addEventListener('click', () => $('#dlg').close());
+
+  $('#dlgForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const f = $('#dlgForm'), form = {};
+    FIELDS.forEach(k => { form[k] = f.elements[k].value; });
+    if (!form.name.trim()) return dlgFail(new Error('Please enter the guest’s full name.'));
+    dlgBusy(true, 'Saving…');
+    const run = google.script.run.withFailureHandler(dlgFail);
+    if (editing) run.withSuccessHandler(r => dlgDone('Saved ' + r.name + ' (' + r.ref + ').')).updateGuest(password, editing.ref, form);
+    // a new guest is approved straight away; with an email address, their ticket picture is drawn here and emailed
+    else run.withSuccessHandler(r => {
+      const added = 'Added ' + r.name + ': reservation no. ' + r.ref + '.';
+      if (!r.email) return dlgDone(added, r.link, false);
+      picture(r.ref, r.name, r.company, r.email).then(pic => google.script.run
+        .withSuccessHandler(s => dlgDone(added + (s.emailed ? ' Ticket emailed to ' + s.to + '.' : ' The ticket email was not sent: ' + s.why + '.'),
+          r.link, !s.emailed))
+        .withFailureHandler(err => dlgDone(added + ' The ticket email was not sent: ' + errText(err) + '.', r.link, true))
+        .resendTicket(password, r.ref, pic));
+    }).addGuest(password, form, true);
+  });
+
+  /* ---------- approving registrations ---------- */
+  // Approve (on a pending row, or in the form) sets the Status to Approved and emails the guest their ticket with the
+  // QR code. If the email can't be sent, the approval still stands and the notice says why, with their ticket link.
+  function sentText(what, r){
+    return r.emailed ? what + ' ' + r.name + ' (' + r.ref + '). Ticket emailed to ' + r.to + '.'
+      : what + ' ' + r.name + ' (' + r.ref + '), but the ticket email was not sent: ' + r.why + '. You can copy their ticket link and send it yourself.';
+  }
+
+  // The guest's e-ticket picture (Ticket file): the same ticket as on their phone. The approval email is that picture,
+  // so it looks the same in every email app. No email address, or not drawn within 25 seconds: '' (the server then
+  // sends its own email).
+  function picture(ref, name, comp, email){
+    if (!email || typeof window.ticketPicture !== 'function') return Promise.resolve('');
+    const late = new Promise(done => setTimeout(() => done(''), 25000));
+    const t = { ref: String(ref), name: String(name || ref), company: String(comp || ''),
+                qr: CFG.ticketUrl + encodeURIComponent(ref) };   // the same link as ticketLink_ in Code
+    return Promise.race([window.ticketPicture(t).catch(() => ''), late]);
+  }
+  // the same for the guest open in the form (from their row in the list)
+  function pictureOf(g){
+    const d = guests, comp = g.x && d.cols.company >= 0 ? g.x.r[d.cols.company] : '';
+    return picture(g.ref, g.name, comp, g.email);
+  }
+
+  function approve(x, btn){
+    const d = guests, ref = x.r[d.cols.ref], name = (d.cols.name >= 0 && x.r[d.cols.name]) || ref;
+    const email = d.cols.email >= 0 ? x.r[d.cols.email] : '';
+    if (!confirm('Approve ' + name + ' (' + ref + ')?\n\n' + (email ? 'Their ticket with the QR code will be emailed to ' + email + '.'
+        : 'They have no email address, so no ticket can be emailed. You can copy their ticket link afterwards.') +
+        '\n\nThis can’t be undone.')) return;
+    btn.disabled = true; btn.textContent = 'Approving…';
+    picture(ref, name, d.cols.company >= 0 ? x.r[d.cols.company] : '', email).then(pic => google.script.run
+      .withSuccessHandler(r => { notice(sentText('Approved', r), r.emailed ? '' : r.link, !r.emailed); loadList(); })
+      .withFailureHandler(err => {
+        btn.disabled = false; btn.textContent = 'Approve';
+        const msg = errText(err);
+        if (signedOut(msg)) return;
+        notice('Could not approve ' + name + ': ' + msg, '', true);
+      })
+      .approveGuest(password, ref, pic));
+  }
+
+  $('#dlgApprove').addEventListener('click', () => {
+    const g = editing;
+    if (g.approved) {
+      if (!confirm('Email the ticket to ' + (g.email || 'this guest') + ' again?')) return;
+      dlgBusy(true);
+      return pictureOf(g).then(pic => google.script.run.withSuccessHandler(r => dlgDone(r.emailed ? 'Emailed the ticket again to ' + r.to + ' (' + r.name + ', ' + r.ref + ').'
+          : 'The ticket email to ' + r.name + ' (' + r.ref + ') was not sent: ' + r.why + '. You can copy their ticket link and send it yourself.',
+          r.emailed ? '' : r.link, !r.emailed))
+        .withFailureHandler(dlgFail).resendTicket(password, g.ref, pic));
+    }
+    if (!confirm('Approve ' + g.name + ' (' + g.ref + ')?\n\n' + (g.email ? 'Their ticket with the QR code will be emailed to ' + g.email + '.'
+        : 'They have no email address, so no ticket can be emailed.') + '\n\nThis can’t be undone.')) return;
+    dlgBusy(true);
+    pictureOf(g).then(pic => google.script.run.withSuccessHandler(r => dlgDone(sentText('Approved', r), r.emailed ? '' : r.link, !r.emailed))
+      .withFailureHandler(dlgFail).approveGuest(password, g.ref, pic));
+  });
+
+  /* ---------- declining registrations ---------- */
+  // Decline (on a pending row, or in the form) sets the Status to Declined and emails the guest that their registration
+  // was not approved. Their ticket then can't be checked in. Final, like Approve.
+  function declineAsk(name, ref, email){
+    return confirm('Decline ' + name + ' (' + ref + ')?\n\n' +
+      (email ? 'They will be emailed that their registration was not approved (' + email + ').'
+             : 'They have no email address, so no notice can be emailed.') + '\n\nThis can’t be undone.');
+  }
+  function declinedText(r){
+    return r.emailed ? 'Declined ' + r.name + ' (' + r.ref + '). The notice was emailed to ' + r.to + '.'
+      : 'Declined ' + r.name + ' (' + r.ref + '), but the notice email was not sent: ' + r.why + '.';
+  }
+
+  function decline(x, btn){
+    const d = guests, ref = x.r[d.cols.ref], name = (d.cols.name >= 0 && x.r[d.cols.name]) || ref;
+    if (!declineAsk(name, ref, d.cols.email >= 0 ? x.r[d.cols.email] : '')) return;
+    btn.disabled = true; btn.textContent = 'Declining…';
+    google.script.run
+      .withSuccessHandler(r => { notice(declinedText(r), '', !r.emailed); loadList(); })
+      .withFailureHandler(err => {
+        btn.disabled = false; btn.textContent = 'Decline';
+        const msg = errText(err);
+        if (signedOut(msg)) return;
+        notice('Could not decline ' + name + ': ' + msg, '', true);
+      })
+      .declineGuest(password, ref);
+  }
+
+  $('#dlgDecline').addEventListener('click', () => {
+    const g = editing;
+    if (!declineAsk(g.name, g.ref, g.email)) return;
+    dlgBusy(true);
+    google.script.run.withSuccessHandler(r => dlgDone(declinedText(r), '', !r.emailed))
+      .withFailureHandler(dlgFail).declineGuest(password, g.ref);
+  });
+
+  $('#dlgDelete').addEventListener('click', () => {
+    const g = editing;
+    if (!confirm('Delete ' + g.name + ' (' + g.ref + ')?\n\nTheir row is removed from the spreadsheet and their ticket stops working.')) return;
+    dlgBusy(true);
+    google.script.run.withSuccessHandler(r => dlgDone('Deleted ' + g.name + ' (' + r.ref + ').')).withFailureHandler(dlgFail).deleteGuest(password, g.ref);
+  });
+
+  $('#dlgCheck').addEventListener('click', () => {
+    const g = editing, on = !g.checkedIn;
+    if (!on && !confirm('Undo the check-in of ' + g.name + '? Their ticket can then be scanned again.')) return;
+    dlgBusy(true);
+    google.script.run
+      .withSuccessHandler(r => dlgDone((on ? 'Checked in ' : 'Undid the check-in of ') + g.name + ' (' + r.ref + ').'))
+      .withFailureHandler(dlgFail).setCheckedIn(password, g.ref, on);
+  });
+
+  // A line above the list saying what was just done. For a new guest: a button to copy their e-ticket link
+  // (it opens their ticket on their phone; on this laptop it would open the admin page, as this laptop is signed in).
+  function notice(text, link, warn){
+    const n = $('#notice');
+    n.classList.toggle('warn', !!warn);
+    n.replaceChildren(el('span', '', text), el('span', 'sp'));
+    if (link) {
+      const copy = el('button', 'ghost', 'Copy ticket link'); copy.type = 'button';
+      copy.addEventListener('click', () => { copyText(link); copy.textContent = 'Link copied'; });
+      n.appendChild(copy);
+    }
+    const close = el('button', 'link', 'Close'); close.type = 'button';
+    close.addEventListener('click', () => { n.hidden = true; });
+    n.appendChild(close); n.hidden = false;
+  }
+  function copyText(s){
+    const t = el('textarea'); t.value = s; t.style.position = 'fixed'; t.style.opacity = '0';
+    document.body.appendChild(t); t.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+    t.remove();
+    if (!ok) prompt('Copy this link and send it to the guest:', s);
+  }
+
+  /* ---------- pop-up ---------- */
+
+  // One scan as a pop-up, drawn into box: a Ready window (new scans) or Preview (#prev, a scan clicked in Recent). The
+  // line on top says who scanned it (the door phone's login) and, in Preview, when.
+  function fillPop(box, scan, withTime){
+    const pop = box;
+    pop.className = 'pop ' + scan.status;
+    pop.replaceChildren();
+    const when = withTime ? 'Scanned at ' + new Date(scan.id).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+    const by = scan.by ? 'by ' + scan.by : '';
+    if (when || by) pop.appendChild(el('div', 'again', [when, by].filter(Boolean).join(' · ')));
+    if (scan.status === 'notfound') {
+      pop.appendChild(el('div', 'badge', 'Not found'));
+      pop.appendChild(el('div', 'name', 'No reservation'));
+      pop.appendChild(el('p', 'co', 'Scanned: ' + scan.ref));
+    } else {
+      pop.appendChild(el('div', 'badge', scan.status === 'ok' ? '✓ Checked in'
+        : scan.status === 'pending' ? 'Not approved yet' : scan.status === 'declined' ? 'Declined' : 'Already checked in at ' + scan.time));
+      pop.appendChild(el('div', 'name', scan.name));
+      const nums = el('div', 'nums');
+      const ref = el('div'); ref.appendChild(el('small', '', 'Reservation no.')); ref.appendChild(el('strong', '', scan.ref));
+      nums.appendChild(ref);
+      pop.appendChild(nums);
+      pop.appendChild(el('p', 'co', company(scan.company)));
+      // the photo of their company ID, to compare with the guest at the door (and, in Preview, a link to open it)
+      if (scan.companyId) {
+        const pic = idPicture(scan.companyId);
+        if (pic) { const img = el('img', 'idpic'); img.alt = 'Company ID'; img.onerror = () => img.remove(); img.src = pic; opensId(img, scan.companyId, scan.name); pop.appendChild(img); }
+        if (withTime) {
+          const a = el('a', 'idopen', 'Open company ID'); a.href = scan.companyId; a.target = '_blank'; a.rel = 'noopener';
+          opensId(a, scan.companyId, scan.name);
+          pop.appendChild(a);
+        }
+      }
+    }
+    // restart the entrance animation
+    pop.hidden = true; void pop.offsetWidth; pop.hidden = false;
+  }
+
+  /* ---------- the Ready windows: one per door phone of this laptop ---------- */
+  // Each door phone has its own window (staff1 = Scanner 1, ...), set in CONFIG.DESKS: admin1 shows Scanner 1 and 2,
+  // admin2 Scanner 3 and 4, a laptop signed in as "admin" all of them. A pop-up shows for 3 seconds, then the window is
+  // Ready again (click it to close sooner). A phone that scans again meanwhile waits its turn in its own window, so every
+  // scan is shown for its 3 seconds. A scan from a phone without a window (e.g. "staff") takes the first free window.
+  const LANE_FOR = 3000;
+  let lanes = [], waiting = [];
+
+  function buildLanes(desk){
+    lanes.forEach(l => clearTimeout(l.timer));
+    lanes = []; waiting = [];
+    const scanners = desk && desk.listOnly ? [] : desk && desk.scanners && desk.scanners.length ? desk.scanners : ['', '', '', ''];   // no desks set: 4 free windows
+    const box = $('#lanes');
+    box.replaceChildren();
+    box.classList.toggle('two', scanners.length <= 2);
+    scanners.forEach((by, i) => {
+      const win = el('div', 'stage lane'), head = el('div', 'phead'), idle = el('div', 'idle'), pop = el('div', 'pop');
+      head.appendChild(el('h3', '', by ? scannerName(by) : String(i + 1)));
+      idle.appendChild(el('div', 'ring')); idle.appendChild(el('h2', '', 'Ready'));
+      if (by) idle.appendChild(el('p', 'who', by));
+      pop.hidden = true;
+      win.append(head, idle, pop);
+      box.appendChild(win);
+      const lane = { by: by, idle: idle, pop: pop, timer: null, queue: [] };
+      pop.addEventListener('click', () => closeLane(lane));
+      lanes.push(lane);
+    });
+    // who is signed in on this laptop and which door phones it shows (e.g. "Signed in as admin1 · this laptop shows ...")
+    const named = scanners.filter(Boolean), me = password.split(':')[0];
+    $('#deskInfo').textContent = 'Signed in as ' + me + (desk && desk.listOnly ? ' · guest list only' : !named.length ? '' : (desk.all ? ' · all door phones: ' : ' · this laptop shows ') +
+      named.map(s => scannerName(s) + ' (' + s + ')').join(', '));
+    $('#deskInfo').hidden = false;
+    $('#signOut').textContent = 'Sign out (' + me + ')';
+  }
+  // "staff3" -> "Scanner 3"
+  function scannerName(by){ const m = /(\d+)$/.exec(by); return m ? 'Scanner ' + m[1] : by; }
+
+  // A new scan from a door phone: the sound plays straight away (quiet = more of the same batch follow); the scan pops
+  // up in its phone's window (or waits there), or, for a phone without a window, in the first free one.
+  function popup(scan, quiet){
+    if (!quiet) chime(scan.status === 'ok');
+    const own = lanes.find(l => l.by && l.by === String(scan.by || '').toLowerCase());
+    if (own) return own.pop.hidden ? showInLane(own, scan) : own.queue.push(scan);
+    const free = lanes.find(l => l.pop.hidden);
+    if (free) showInLane(free, scan); else waiting.push(scan);
+  }
+  function showInLane(lane, scan){
+    fillPop(lane.pop, scan, false);
+    lane.idle.hidden = true;
+    clearTimeout(lane.timer);
+    lane.timer = setTimeout(() => closeLane(lane), LANE_FOR);
+  }
+  function closeLane(lane){
+    clearTimeout(lane.timer);
+    lane.pop.hidden = true; lane.idle.hidden = false;
+    const next = lane.queue.length ? lane.queue.shift() : waiting.shift();   // this phone's next scan, else any waiting one
+    if (next) showInLane(lane, next);
+  }
+
+  // A scan clicked in Recent is shown in Preview (no sound) and stays until another one is clicked or it is closed.
+  // Ready keeps showing new scans meanwhile.
+  function preview(scan, li){
+    fillPop($('#prev'), scan, true);
+    $('#prevIdle').hidden = true; $('#prevClose').hidden = false;
+    document.querySelectorAll('#recent li.sel').forEach(x => x.classList.remove('sel'));
+    li.classList.add('sel');
+  }
+  function closePreview(){
+    $('#prev').hidden = true; $('#prevIdle').hidden = false; $('#prevClose').hidden = true;
+    document.querySelectorAll('#recent li.sel').forEach(x => x.classList.remove('sel'));
+  }
+  $('#prev').addEventListener('click', closePreview);
+  $('#prevClose').addEventListener('click', closePreview);
+
+  /* ---------- the company ID, big, in a pop-up window ---------- */
+  // Clicking an ID picture or link opens it here (click outside it, ✕ or Esc to close). The picture comes from Drive in a
+  // large size; if Drive gives no picture (e.g. a PDF, or a file this device can't see), Drive's own viewer is shown
+  // instead. "Open in Drive" opens the file itself.
+  function driveId(url){ const m = /\/d\/([\w-]{20,})|[?&]id=([\w-]{20,})/.exec(String(url || '')); return m ? m[1] || m[2] : ''; }
+  function showId(url, name){
+    const dlg = $('#idview'), body = $('#idvBody'), id = driveId(url);
+    $('#idvTitle').textContent = 'Company ID' + (name ? ' · ' + name : '');
+    $('#idvOpen').href = url;
+    const fallback = () => {
+      if (!id) { const p = document.createElement('p'); p.textContent = 'This picture can’t be shown here. Use “Open in Drive”.'; return body.replaceChildren(p); }
+      const f = document.createElement('iframe'); f.src = 'https://drive.google.com/file/d/' + id + '/preview'; f.title = 'Company ID';
+      body.replaceChildren(f);
+    };
+    const src = idPicture(url, 2000);
+    if (src) { const img = new Image(); img.alt = 'Company ID' + (name ? ' of ' + name : ''); img.onerror = fallback; img.src = src; body.replaceChildren(img); }
+    else fallback();
+    if (!dlg.open) dlg.showModal();
+  }
+  $('#idvClose').addEventListener('click', () => $('#idview').close());
+  $('#idview').addEventListener('click', e => { if (e.target === $('#idview')) $('#idview').close(); });   // outside the picture
+  $('#idview').addEventListener('close', () => { if (!$('#idview').open) $('#idvBody').replaceChildren(); });   // not if opened again meanwhile
+  // an ID picture or link that opens the window (and doesn't also click what it sits on, e.g. a pop-up that would close)
+  function opensId(elm, url, name){
+    elm.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); showId(url, name); });
+  }
+
+
+  /* ---------- find a guest (the search bar in Preview) ---------- */
+  // Type a name, email, reservation no., company or ID: matches from the guest list show below the bar (Enter takes the
+  // first). Clicking one shows that guest in Preview: their status, reservation no., company and the photo of
+  // their company ID, with Edit (for Approve / Decline / check-in and their details).
+  let findTimer = null;
+  $('#prevQ').addEventListener('input', () => { clearTimeout(findTimer); findTimer = setTimeout(showFound, 120); });
+  $('#prevQ').addEventListener('keydown', e => {
+    if (e.key === 'Escape') { $('#prevQ').value = ''; showFound(); }
+    if (e.key === 'Enter') { e.preventDefault(); const first = $('#prevRes button'); if (first) first.click(); }
+  });
+  document.addEventListener('click', e => { if (!e.target.closest('.psearch')) $('#prevRes').hidden = true; });
+  $('#prevQ').addEventListener('focus', showFound);
+
+  function showFound(){
+    const box = $('#prevRes'), q = $('#prevQ').value.trim().toLowerCase(), d = guests;
+    if (!d || q.length < 2) { box.hidden = true; box.replaceChildren(); return; }
+    const found = [];
+    d.rows.forEach((r, i) => { if (found.length < 8 && r.join(' ').toLowerCase().indexOf(q) !== -1) found.push({ slot: i + 1, r: r }); });
+    box.replaceChildren(...(found.length ? found.map(x => {
+      const b = el('button'); b.type = 'button';
+      b.append(el('b', '', (d.cols.name >= 0 && x.r[d.cols.name]) || x.r[d.cols.ref]),
+        el('span', '', x.r[d.cols.ref] + (d.cols.company >= 0 && x.r[d.cols.company] ? ' · ' + company(x.r[d.cols.company]) : '') + ' · ' + guestState(x).label));
+      b.addEventListener('click', () => { box.hidden = true; previewGuest(x); });
+      return b;
+    }) : [el('p', 'none', 'No guest found. Check the spelling.')]));
+    box.hidden = false;
+  }
+
+  function guestState(x){
+    const ci = guests.cols.checkedIn, inAt = ci >= 0 ? x.r[ci] : '';
+    if (isDeclined(x.r)) return { cls: 'declined', label: 'Declined' };
+    if (!isApproved(x.r)) return { cls: 'pending', label: 'Pending approval' };
+    return inAt ? { cls: 'ok', label: '✓ Checked in ' + inAt } : { cls: 'ok', label: 'Approved · not checked in yet' };
+  }
+
+  function previewGuest(x){
+    const d = guests, st = guestState(x), cell = k => d.cols[k] >= 0 ? x.r[d.cols[k]] : '';
+    const pop = $('#prev');
+    pop.className = 'pop ' + st.cls;
+    pop.replaceChildren(el('div', 'again', 'From the guest list'), el('div', 'badge', st.label), el('div', 'name', cell('name') || cell('ref')));
+    const nums = el('div', 'nums');
+    const ref = el('div'); ref.append(el('small', '', 'Reservation no.'), el('strong', '', cell('ref')));
+    nums.append(ref);
+    pop.appendChild(nums);
+    if (cell('company')) pop.appendChild(el('p', 'co', company(cell('company'))));
+    const idUrl = cell('companyId');
+    if (idUrl) {
+      const pic = idPicture(idUrl);
+      if (pic) { const img = el('img', 'idpic'); img.alt = 'Company ID'; img.onerror = () => img.remove(); img.src = pic; opensId(img, idUrl, cell('name')); pop.appendChild(img); }
+      const a = el('a', 'idopen', 'Open company ID'); a.href = idUrl; a.target = '_blank'; a.rel = 'noopener';
+      opensId(a, idUrl, cell('name'));
+      pop.appendChild(a);
+    }
+    const acts = el('div', 'gacts'), edit = el('button', 'edit', 'Edit'); edit.type = 'button';
+    edit.addEventListener('click', e => { e.stopPropagation(); openGuest(x); });
+    acts.appendChild(edit); pop.appendChild(acts);
+    pop.hidden = true; void pop.offsetWidth; pop.hidden = false;   // restart the entrance animation
+    $('#prevIdle').hidden = true; $('#prevClose').hidden = false;
+    document.querySelectorAll('#recent li.sel').forEach(li => li.classList.remove('sel'));
+  }
+
+  // The photo of a company ID (a Google Drive link from the registration form) as a picture address: shown when Drive
+  // lets this laptop see it (shared with the link, or with this Google account); the "Open" link works either way.
+  function idPicture(url, size){
+    const m = /\/d\/([\w-]{20,})|[?&]id=([\w-]{20,})/.exec(String(url || ''));
+    if (m) return 'https://drive.google.com/thumbnail?id=' + (m[1] || m[2]) + '&sz=w' + (size || 1000);
+    return /^https:\/\/\S+\.(jpe?g|png|webp|gif)(\?|$)/i.test(String(url || '')) ? url : '';
+  }
+
+  /* ---------- sound ---------- */
+
+  // Browsers only allow sound after a click on the page; the sign-in button counts.
+  function unlockAudio(){
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === 'suspended') audio.resume();
+    } catch (e) {}
+  }
+  document.addEventListener('click', unlockAudio);
+
+  function chime(ok){
+    if (!soundOn || !audio) return;
+    const t = audio.currentTime;
+    (ok ? [[880, 0], [1320, .13]] : [[330, 0], [330, .22]]).forEach(([freq, at]) => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(.0001, t + at);
+      g.gain.exponentialRampToValueAtTime(.3, t + at + .02);
+      g.gain.exponentialRampToValueAtTime(.0001, t + at + .2);
+      o.connect(g); g.connect(audio.destination);
+      o.start(t + at); o.stop(t + at + .22);
+    });
+  }
+  $('#sound').addEventListener('click', () => {
+    soundOn = !soundOn;
+    $('#sound').textContent = 'Sound: ' + (soundOn ? 'on' : 'off');
+  });
+
+  // Same laptop: carry on with the login used last time. While the server confirms
+  // it, "Signing you back in…" shows instead of the sign-in. Without a connection the login is kept and it tries again;
+  // only a real sign-out (the login was changed, or used on another device since) shows the sign-in, saying why.
+  const saved = remembered();
+  // signing back in taking long (Google slow to answer, or an old login): the sign-in shows too, while it keeps trying
+  if (saved) setTimeout(() => {
+    if (password || !document.documentElement.classList.contains('resuming')) return;
+    resumed(); $('#loginMsg').textContent = 'Still signing you back in… You can also sign in here.'; $('#loginMsg').hidden = false;
+  }, 7000);
+  if (!saved) resumed();
+  else (function again(tries){
+    const s0 = session; let answered = false;
+    const retry = why => {
+      if (s0 !== session || password) return;
+      $('#resumeMsg').textContent = why + ' Trying again…';
+      setTimeout(() => { if (s0 === session && !password) again(tries + 1); }, Math.min(10000, 2000 * (tries + 1)));
+    };
+    const failed = err => {
+      if (s0 !== session || signedOut(errText(err))) return;
+      retry(/network|connection|HTTP 0|timed? ?out/i.test(errText(err)) ? 'No connection.' : 'Could not open the dashboard (' + errText(err) + ').');
+    };
+    const timer = setTimeout(() => { if (!answered) { answered = true; retry('No answer from the server.'); } }, 30000);
+    google.script.run
+      .withSuccessHandler(who => {
+        if (answered) return; answered = true; clearTimeout(timer);
+        if (s0 !== session || password) return;
+        signIn(saved, err => { if (err) failed(err); });
+      })
+      .withFailureHandler(err => { if (answered) return; answered = true; clearTimeout(timer); failed(err); })
+      .resume(saved, 'admin');
+  })(0);
+})();
+</script>
+<script async src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<?!= include_('Ticket') ?>
+<?!= include_('RaceCheer') ?>
+<?!= include_('Race3D') ?>
+<?!= include_('RaceRunner') ?>
+<?!= include_('RaceHeroes') ?>
+<?!= include_('Race') ?>
+<?!= include_('GameBoard') ?>
+<?!= include_('Tickets') ?>
+</body>
+</html>

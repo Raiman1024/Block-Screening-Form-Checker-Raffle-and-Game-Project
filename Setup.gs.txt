@@ -1,0 +1,67 @@
+/**
+ * Run from the editor only (choose the function at the top, then Run): setUp once at the start, sendTestTicket any time.
+ */
+
+// The functions meant for the editor can be reached from a web page too, so they only run for the account that owns this.
+function ownerOnly_() {
+  let me = '';
+  try { me = String(Session.getActiveUser().getEmail() || ''); } catch (e) {}
+  if (!me || me !== String(Session.getEffectiveUser().getEmail() || '')) throw new Error('Run this from the Apps Script editor.');
+}
+
+// Run this ONCE after pasting all the files (choose setUp, Run, then Allow with every box ticked). It makes the tabs in the
+// spreadsheet and checks every part. Read the result in the Execution log: every line should start with OK.
+function setUp() {
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);   // shows Google's Allow screen for any permission left unticked
+  ownerOnly_();
+  const me = Session.getEffectiveUser().getEmail();
+  check_('Account (deploy from this one)', () => me);
+  check_('This code is', () => VERSION);
+  check_('Spreadsheet', () => {
+    const sh = getSheet_();
+    statusCol_(sh); headerCol_(sh, 'Company ID');
+    return sh.getParent().getName() + ' · tab "' + sh.getName() + '" · ' + countRows_(sh) + ' guests';
+  });
+  check_('Company ID folder', () => idFolder_().getName());
+  check_('E-tickets are sent from', () => senderAlias_() || me);
+  check_('E-ticket backgrounds', () => { const n = ticketBackgrounds_().length; if (!n) throw new Error('none: the TicketBackgrounds file is missing or empty'); return n + ' pictures'; });
+  check_('Emails left today', () => MailApp.getRemainingDailyQuota());
+  check_('Files', () => {
+    const missing = SETUP_FILES.filter(f => { try { return !HtmlService.createHtmlOutputFromFile(f).getContent(); } catch (e) { return true; } });
+    if (typeof qrcode !== 'function') missing.push('QRCode (a Script file)');
+    if (missing.length) throw new Error('missing or named differently (capitals count): ' + missing.join(', '));
+    return 'all ' + (SETUP_FILES.length + 1) + ' there';
+  });
+  check_('Sign-in passwords', () => {
+    const weak = [CONFIG.ADMINS, CONFIG.STAFF].reduce((l, o) => l.concat(Object.keys(o).filter(n => o[n] !== '' && easyPassword_({ name: n, pw: String(o[n]) }))), []);
+    if (weak.length) throw new Error('too easy to guess' + (CONFIG.ALLOW_EASY_PASSWORDS ? '' : ', so these can\'t sign in') + ' (use 8 letters or more): ' + weak.join(', '));
+    return 'fine';
+  });
+  check_('The four links', () => {
+    const l = links_();
+    if (PAGES.some(k => !l[k])) throw new Error('not saved yet. Deploy, paste the link into Links.gs (MY_LINK) and run saveLinks');
+    return 'saved';
+  });
+}
+const SETUP_FILES = ['Index', 'Background', 'Checkin', 'Verify', 'Game', 'GameBoard', 'Ticket', 'Tickets', 'TicketArt', 'TicketBackgrounds', 'Email', 'Decline', 'Logo', 'FilmLogo',
+  'Sponsors', 'DoomArt', 'Race', 'Race3D', 'RaceCheer', 'RaceHeroes', 'RaceRunner', 'RaceSound', 'RaceSuite', 'Music', 'Voices'];
+
+// Sends you a sample e-ticket, to see the sender and the layout (after saveLinks).
+function sendTestTicket() {
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
+  ownerOnly_();
+  needScannerLink_();
+  const me = Session.getEffectiveUser().getEmail();
+  check_('Sample e-ticket sent to ' + me, () => {
+    emailTicket_({ ref: 'SHOW-SAMPLE', name: 'Sample Guest', company: 'Sample Company', email: me, slot: 1 });
+    return 'from ' + (senderAlias_() || me);
+  });
+}
+
+function check_(what, test) {
+  try {
+    console.log('OK    ' + what + ': ' + test());
+  } catch (e) {
+    console.error('FIX   ' + what + ': ' + e.message);
+  }
+}

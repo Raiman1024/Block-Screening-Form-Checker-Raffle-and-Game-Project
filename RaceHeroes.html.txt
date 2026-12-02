@@ -1,0 +1,1319 @@
+<!-- The turtle race's hero turtles: twelve turtles dressed as Marvel heroes (our own fan-art drawings on the runner's
+     turtle, from the RaceRunner file), each with its own way of moving and of stopping. The race itself doesn't change:
+     a turtle moves and stops by the same fair rules as before; only how it looks while doing it is the hero's.
+       Spider-Man swings on webs; when a web snaps he falls and sits dizzy, then shoots a new web.
+       Iron Man flies on his boot jets; out of fuel he sputters down and recharges, then blasts off.
+       Hulk leaps; when he stops he shrinks into Bruce Banner, who pants until he turns back into Hulk.
+       Thor flies with his hammer; it slips out of his hand, he waits, and it flies back to him with a crack of lightning.
+       Captain America runs with his shield; he stops to throw it and catches it when it comes back.
+       Black Panther sprints low; he crouches to charge his suit (purple) and pounces off.
+       Doctor Strange floats; his spell fizzles, he draws a new magic circle and floats on.
+       Ant-Man shrinks to tiny when he stops and grows back.
+       The Human Torch flies in flames; the flame goes out, he lands smoking, then: flame on!
+       The Thing stomps along; he stops to punch the ground (rocks fly) and stomps on.
+       Loki vanishes in green smoke when he stops and appears again.
+       Doctor Doom hovers on green energy; it flickers out and he charges green lightning before he floats on.
+     After Start each makes an entrance: Doctor Strange steps out of a portal first and opens portals for Captain America
+     and the Thing; Hulk drops from the sky, smashes the floor and rages; Iron Man loops round and round before landing;
+     Thor comes down in a bolt of lightning; Spider-Man lowers himself on a web; Black Panther leaps in; Ant-Man grows
+     from tiny; the Torch flies in on fire; Loki appears out of green smoke; Doctor Doom floats down on green energy.
+     Included after RaceRunner and before Race (include_('RaceHeroes')). -->
+<script>
+window.raceHeroes = (() => {
+  const R = window.raceRunner;
+  if (!R || !R.addLooks) return null;
+  const K = R.kit, INK = K.INK, path = K.path, grad = K.grad, fill = K.fill, oval = K.oval, SH = K.SH;
+  const TAU = Math.PI * 2, rad = d => d * Math.PI / 180;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const shape = (c, pts, col, lw) => { c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.fillStyle = col; c.fill(); if (lw !== 0) { c.lineWidth = lw || 2.5; c.strokeStyle = INK; c.stroke(); } };
+  const ring = (c, x, y, r, col, lw) => { c.beginPath(); c.arc(x, y, r, 0, TAU); c.lineWidth = lw; c.strokeStyle = col; c.stroke(); };
+  const disc = (c, x, y, r, col, lw) => { c.beginPath(); c.arc(x, y, r, 0, TAU); c.fillStyle = col; c.fill(); if (lw) { c.lineWidth = lw; c.strokeStyle = INK; c.stroke(); } };
+  // A soft round glow: painted once per colour as a picture (a radial gradient) and drawn stretched to its size, the
+  // same as a new gradient every time (that was a lot of work with many heroes on screen).
+  // How much effect detail (1: everything; less on a slow computer, set by the race: fewer particles, simpler lines)
+  let DETAIL = 1;
+  const speedLines = (c, x, y, w, h, t) => { if (DETAIL >= 1) R.speedLines(c, x, y, w, h, t); };
+  const glows = new Map();
+  function glowPic(rgb){
+    let cv = glows.get(rgb);
+    if (!cv) { cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+      g.addColorStop(0, 'rgba(' + rgb + ',1)'); g.addColorStop(1, 'rgba(' + rgb + ',0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); glows.set(rgb, cv); }
+    return cv;
+  }
+  const glow = (c, x, y, r, rgb, a) => { if (!(r > 0) || !(a > 0)) return; const a0 = c.globalAlpha; c.globalAlpha = a0 * Math.min(1, a); c.drawImage(glowPic(rgb), x - r, y - r, 2 * r, 2 * r); c.globalAlpha = a0; };
+  const star = (c, x, y, r, col, lw, turn) => { const p = []; for (let i = 0; i < 10; i++) { const a = (turn || 0) - Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * .42 : r; p.push([x + Math.cos(a) * q, y + Math.sin(a) * q]); } shape(c, p, col, lw); };
+  // things on the chest run along its middle (from the collar at 350,165 down to 298,285): across() turns to that line
+  const across = (c, fn) => { c.save(); c.translate(325, 224); c.rotate(rad(23)); fn(); c.restore(); };
+  // the head's outline, to paint masks and helmets inside it
+  const inHead = (c, fn) => { c.save(); c.clip(path('head')); fn(); c.restore(); };
+  // where the hand is in the near arm's own drawing (things held go there), and which way the arm points
+  const HAND = [238, 236], ARM_DIR = Math.atan2(36, -56);
+
+  /* ---------- the costumes ---------- */
+
+  // Hulk's arms, drawn like a cartoon Hulk's: thick and round all the way (a round shoulder, a big bicep, a soft elbow,
+  // a thick forearm), bent so the big fist comes forward, with a dark outline round the whole arm. In the arm's own
+  // drawing units: the near arm turns round its shoulder at 294,202, the far one (darker, behind him) round 374,206.
+  function hulkArm(c, near){
+    const S = near ? [292, 200] : [374, 206], E = near ? [264, 247] : [401, 247], F = near ? [298, 279] : [433, 231];   // shoulder, elbow, fist
+    const r = near ? 17 : 15, cols = near ? ['#b8ec70', '#6cbb40', '#2f6a1f'] : ['#7fbd4c', '#4f932d', '#285616'];
+    const un = (x, y) => { const l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
+    const rf = r * 1.45, u = un(F[0] - E[0], F[1] - E[1]), p = [-u[1], u[0]], W = [F[0] - u[0] * rf * .8, F[1] - u[1] * rf * .8];   // the fist's size; along the forearm, across it; the wrist
+    const a = un(E[0] - S[0], E[1] - S[1]); let n = [-a[1], a[0]]; if (n[0] * u[0] + n[1] * u[1] < 0) n = [-n[0], -n[1]];   // the upper arm; its front (the bicep's side)
+    const seg = (A, B, ra, rb) => { const ang = Math.atan2(B[1] - A[1], B[0] - A[0]), nx = -Math.sin(ang), ny = Math.cos(ang);
+      c.beginPath(); c.moveTo(A[0] + nx * ra, A[1] + ny * ra); c.lineTo(B[0] + nx * rb, B[1] + ny * rb); c.arc(B[0], B[1], rb, ang + Math.PI / 2, ang - Math.PI / 2, true);
+      c.lineTo(A[0] - nx * ra, A[1] - ny * ra); c.arc(A[0], A[1], ra, ang - Math.PI / 2, ang + Math.PI / 2, true); c.closePath(); };
+    const disc = (P, rr) => { c.beginPath(); c.arc(P[0], P[1], rr, 0, Math.PI * 2); };
+    const B = [(S[0] + E[0]) / 2 + n[0] * r * .32, (S[1] + E[1]) / 2 + n[1] * r * .32], bl = Math.hypot(E[0] - S[0], E[1] - S[1]);   // the bicep
+    const shapes = [() => disc(S, r * 1.18), () => seg(S, E, r * 1.02, r * .84), () => { c.beginPath(); c.ellipse(B[0], B[1], bl * .4, r * .98, Math.atan2(a[1], a[0]), 0, Math.PI * 2); },
+      () => seg(E, W, r * .84, r * .9)];
+    c.save(); c.lineJoin = 'round'; c.lineCap = 'round';
+    c.strokeStyle = '#163a0d'; c.lineWidth = 7; shapes.forEach(s => { s(); c.stroke(); });   // the outline, under the fill: only the outer edge shows
+    c.fillStyle = grad(c, S[0] - 24, S[1] - 24, F[0] + 22, F[1] + 26, cols); shapes.forEach(s => { s(); c.fill(); });
+    c.strokeStyle = 'rgba(22,58,13,.72)'; c.lineWidth = 2.6; c.beginPath();
+    c.moveTo(B[0] + a[0] * bl * .3 + n[0] * r * .55, B[1] + a[1] * bl * .3 + n[1] * r * .55);   // the bicep's lower edge, curving into the elbow
+    c.quadraticCurveTo(E[0] + n[0] * r * .2, E[1] + n[1] * r * .2, E[0] + u[0] * r * .7 + n[0] * r * .1, E[1] + u[1] * r * .7 + n[1] * r * .1);
+    c.stroke();
+    // the big fist, over the wrist with an outline of its own: round, the fingers curled in, the thumb across them
+    disc(F, rf); c.strokeStyle = '#163a0d'; c.lineWidth = 7; c.stroke();
+    c.fillStyle = grad(c, F[0] - rf, F[1] - rf, F[0] + rf, F[1] + rf, near ? ['#c4f27e', '#76c447', '#3a7a26'] : ['#8cc95a', '#56993a', '#2c5e1a']); c.fill();
+    c.lineWidth = 3; c.stroke();
+    c.strokeStyle = 'rgba(22,58,13,.85)'; c.lineWidth = 3; c.beginPath();
+    for (let k = -1; k <= 1; k++) {   // the fingers
+      const o = k * rf * .36, x0 = F[0] + p[0] * o, y0 = F[1] + p[1] * o;
+      c.moveTo(x0 + u[0] * rf * .12, y0 + u[1] * rf * .12); c.quadraticCurveTo(x0 + u[0] * rf * .62 + p[0] * rf * .06, y0 + u[1] * rf * .62 + p[1] * rf * .06, x0 + u[0] * rf * .9, y0 + u[1] * rf * .9);
+    }
+    c.moveTo(F[0] - p[0] * rf * .9 - u[0] * rf * .1, F[1] - p[1] * rf * .9 - u[1] * rf * .1);   // the thumb across them
+    c.quadraticCurveTo(F[0] - p[0] * rf * .25 - u[0] * rf * .3, F[1] - p[1] * rf * .25 - u[1] * rf * .3, F[0] + p[0] * rf * .2 + u[0] * rf * .2, F[1] + p[1] * rf * .2 + u[1] * rf * .2);
+    c.stroke();
+    c.fillStyle = 'rgba(255,255,255,.28)';   // shine on the shoulder and the knuckles
+    c.beginPath(); c.ellipse(S[0] - 4, S[1] - r * .55, r * .55, r * .28, -.4, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.ellipse(F[0] - p[0] * rf * .45 + u[0] * rf * .25, F[1] - p[1] * rf * .45 + u[1] * rf * .25, rf * .38, rf * .18, Math.atan2(u[1], u[0]), 0, Math.PI * 2); c.fill();
+    c.restore();
+  }
+  // A web over a red surface: lines out from a middle and rings round it.
+  function web(c, x, y, r, spokes, a0, col, lw){
+    c.save(); c.strokeStyle = col; c.lineWidth = lw;
+    for (let i = 0; i < spokes; i++) { const a = a0 + i * TAU / spokes; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); c.stroke(); }
+    for (let q = r / 4; q < r; q += r / 4) {
+      c.beginPath();
+      for (let i = 0; i <= spokes; i++) { const a = a0 + i * TAU / spokes, m = a - Math.PI / spokes;
+        if (i) c.quadraticCurveTo(x + Math.cos(m) * q * .82, y + Math.sin(m) * q * .82, x + Math.cos(a) * q, y + Math.sin(a) * q); else c.moveTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+      c.stroke();
+    }
+    c.restore();
+  }
+  // big white mask lenses with a thick black edge (they blink with the eyes; dizzy: narrowed)
+  function lenses(c, o, hh, near, far, fillCol, edge){
+    const sq = hh.dizzy ? .45 : Math.max(.12, o.eye);
+    c.save(); c.translate(0, 86); c.scale(1, sq); c.translate(0, -86);
+    [near, far].forEach(([x, y, rx, ry, ang]) => { c.beginPath(); c.ellipse(x, y, rx, ry, rad(ang), 0, TAU); c.fillStyle = fillCol || '#f6f8fb'; c.fill(); c.lineWidth = edge || 5; c.strokeStyle = INK; c.stroke(); });
+    c.restore();
+  }
+  const capeShape = (c, o, hh, cols, long) => {   // a cape from the shoulders, flowing back (more when moving), rippling
+    const w = hh.wind != null ? hh.wind : o.run ? .75 : .15, r = Math.sin((o.ph || 0) * 2 + (hh.k || 0) * 1.6) * 8 * (w + .2), L = long ? 1.15 : 1;
+    const tipX = lerp(196, 120, w) * 1 + r, tipY = lerp(332, 268, w) * L - (L - 1) * 40;
+    c.beginPath(); c.moveTo(338, 152);
+    c.quadraticCurveTo(lerp(300, 270, w), lerp(190, 150, w) + r, tipX + 20, tipY - 24 * w);
+    c.lineTo(tipX - 6, tipY + 8);
+    c.quadraticCurveTo(lerp(250, 200, w), lerp(330, 300, w) + r * .6, lerp(292, 270, w), 318);
+    c.quadraticCurveTo(330, 250, 364, 178); c.closePath();
+    c.fillStyle = grad(c, 340, 150, tipX, tipY, cols); c.fill(); c.lineWidth = 3; c.strokeStyle = INK; c.stroke();
+    c.save(); c.clip(); c.strokeStyle = 'rgba(0,0,0,.22)'; c.lineWidth = 4;
+    for (let i = 1; i < 4; i++) { c.beginPath(); c.moveTo(340 - i * 6, 160); c.quadraticCurveTo(lerp(290, 250, w) - i * 14, 230 + r, tipX + i * 22, tipY - i * 10); c.stroke(); }
+    c.restore();
+  };
+  // a hammer, a staff... held in the hand: hanging down from the fist (deg, in the arm's own drawing), or leading
+  // out past the fist along the arm (along: Thor flying, hammer first)
+  const held = (c, fn, deg, along) => { c.save(); c.translate(HAND[0], HAND[1]); c.rotate(along ? ARM_DIR : rad(deg)); fn(); c.restore(); };
+  const bareFoot = cols => (c, x, y, deg) => {   // a big bare foot (Hulk, the Thing) where the sneaker goes
+    c.save(); c.translate(x, y); c.rotate(rad(deg));
+    const p = new Path2D('M-24-10Q-6-16 20-10Q48-6 58 12Q60 28 40 29L-20 29Q-32 14-24-10Z');
+    c.fillStyle = grad(c, -24, -12, 50, 30, cols); c.fill(p); c.lineWidth = 3; c.strokeStyle = INK; c.stroke(p);
+    c.lineWidth = 2.5; [[44, 28, 46, 18], [52, 26, 55, 17], [34, 29, 36, 19]].forEach(([a, b, x2, y2]) => { c.beginPath(); c.moveTo(a, b); c.lineTo(x2, y2); c.stroke(); });
+    c.restore();
+  };
+  const shorts = col => (c, near) => {   // shorts over the top of the leg, with a ragged hem
+    c.save(); c.clip(path(near ? 'frontLeg' : 'backLeg'));
+    const pts = near ? [[210, 262], [290, 262], [282, 300], [272, 296], [264, 306], [254, 298], [244, 309], [232, 300], [210, 300]]
+                     : [[320, 262], [400, 262], [400, 306], [388, 300], [378, 310], [366, 300], [354, 308], [344, 298], [320, 300]];
+    shape(c, pts, col, 2); c.restore();
+  };
+  const cracks = (c, lines, col) => { c.strokeStyle = col; c.lineWidth = 2.2; lines.forEach(l => { c.beginPath(); l.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); }); };
+
+  const RED = ['#ef4a3e', '#c41e1e', '#7e0f0f'], BLUE = ['#4878dc', '#2652ad', '#14306c'];
+  const HEROES = [
+    { key: 'spider', name: 'Spider-Man', label: 'Spider-Man · web-swinger', music: 'punk', bpm: 164, fx: ['✦', '★'], tint: '230,60,60',
+      shell: ['#e5483d', '#b71c1c', '#650e0e'], rim: '#2652ad', shoe: ['#d42a2a', '#7e0f0f'],
+      skin: RED, arm: BLUE, leg: BLUE, limbB: '#1f4592', legB: '#1d4290', tail: '#2652ad', glove: '#d42a2a', boot: ['#ef4a3e', '#b71c1c', '#6e0f0f'], scutes: false, mask: true,
+      shellArt(c){ web(c, 296, 196, 130, 9, .2, 'rgba(20,10,10,.75)', 2.2); },
+      chest(c){ c.fillStyle = '#2652ad'; c.fillRect(230, 140, 170, 180);
+        across(c, () => { c.fillStyle = '#d42a2a'; c.fillRect(-27, -95, 54, 190); c.strokeStyle = 'rgba(20,10,10,.7)'; c.lineWidth = 1.6;
+          for (let y = -90; y < 95; y += 15) { c.beginPath(); c.moveTo(-27, y); c.quadraticCurveTo(0, y + 5, 27, y); c.stroke(); }
+          c.beginPath(); c.moveTo(0, -95); c.lineTo(0, 95); c.stroke();
+          c.fillStyle = '#111'; c.strokeStyle = '#111'; c.lineWidth = 2.6;   // the spider
+          [[-1, 1], [1, 1]].forEach(([sx]) => [[-8, -14], [-4, -18], [4, -16], [8, -10]].forEach(([dy, ex], i) => { c.beginPath(); c.moveTo(0, -24 + i * 4); c.quadraticCurveTo(sx * 9, -30 + i * 5 + dy * .3, sx * (12 + i * 2), -24 + i * 8 + (i > 1 ? 8 : -6)); c.stroke(); }));
+          c.beginPath(); c.ellipse(0, -20, 4.5, 9, 0, 0, TAU); c.fill(); c.beginPath(); c.arc(0, -31, 3.5, 0, TAU); c.fill(); }); },
+      sleeve(c, near){ c.save(); c.clip(path(near ? 'frontArm' : 'backArm')); const [x, y] = near ? [292, 198] : [378, 202]; disc(c, x, y, 26, '#d42a2a'); web(c, x, y, 26, 6, .4, 'rgba(20,10,10,.6)', 1.4); c.restore(); },
+      headFront(c, o, hh){ inHead(c, () => web(c, 428, 104, 120, 11, .15, 'rgba(25,8,8,.72)', 1.7));
+        lenses(c, o, hh, [409, 86, 18, 25, -28], [443, 85, 9, 18, -12]); } },
+    { key: 'iron', name: 'Iron Man', label: 'Iron Man · jet flight', music: 'rock', bpm: 120, fx: ['⚡', '✦'], tint: '255,190,80',
+      shell: ['#ea5b49', '#b52320', '#5a0c0b'], rim: '#e9c46a', shoe: ['#e4483a', '#5c0e0c'], scutes: '#f0c75e',
+      skin: ['#ee5444', '#b8221e', '#6a0f0e'], arm: ['#ee5444', '#b8221e', '#6a0f0e'], leg: ['#ee5444', '#b8221e', '#6a0f0e'], limbB: '#9a1b18', legB: '#931a17', tail: '#a81e1a',
+      glove: '#d23a2c', boot: ['#f0c45a', '#c58d22', '#7a5512'], bootTrim: '#9a1b18', mask: true, shine: 'rgba(255,255,255,.45)',
+      chest(c){ c.fillStyle = grad(c, 260, 150, 380, 300, ['#f4d27a', '#d9a63a', '#8f6516']); c.fillRect(230, 140, 170, 180);
+        across(c, () => { c.fillStyle = '#b8221e'; c.fillRect(-40, 10, 18, 90); c.fillRect(22, 10, 18, 90); c.strokeStyle = 'rgba(80,40,0,.5)'; c.lineWidth = 2;
+          c.beginPath(); c.moveTo(-26, 40); c.lineTo(26, 40); c.moveTo(-22, 70); c.lineTo(22, 70); c.stroke();
+          disc(c, 0, -28, 17, '#3c4248', 2.5); glow(c, 0, -28, 26, '200,245,255', .9); disc(c, 0, -28, 9, '#f2fdff'); ring(c, 0, -28, 13, 'rgba(120,220,255,.9)', 3); }); },
+      sleeve(c, near){ c.save(); c.clip(path(near ? 'frontArm' : 'backArm')); const [x, y] = near ? [262, 222] : [414, 220]; ring(c, x, y, 14, '#e9c46a', 5); c.restore(); },
+      thigh(c, near){ if (near) { oval(c, 252, 304, 9, 7, '#e9c46a', 2); } },
+      headFront(c, o, hh){
+        inHead(c, () => { shape(c, [[392, 62], [418, 50], [450, 66], [458, 96], [452, 128], [440, 142], [404, 146], [388, 120], [386, 86]], grad(c, 390, 50, 450, 146, ['#f7d985', '#dcae45', '#9a6c1a']), 2.5);
+          c.strokeStyle = 'rgba(90,50,0,.55)'; c.lineWidth = 2; c.beginPath(); c.moveTo(404, 128); c.lineTo(450, 124); c.moveTo(398, 104); c.lineTo(392, 72); c.stroke();
+          disc(c, 366, 106, 9, '#9a1b18', 2.5); });
+        const sq = hh.dizzy ? .5 : Math.max(.15, o.eye);
+        c.save(); c.translate(0, 86); c.scale(1, sq); c.translate(0, -86);
+        glow(c, 412, 86, 26, '170,240,255', .55); glow(c, 446, 85, 16, '170,240,255', .45);
+        shape(c, [[396, 90], [404, 80], [426, 82], [424, 92]], '#f4feff', 2.5); shape(c, [[436, 86], [442, 80], [452, 82], [450, 90]], '#f4feff', 2.5);
+        c.restore(); } },
+    { key: 'hulk', name: 'Hulk', label: 'Hulk · gamma leaps', music: 'metal', bpm: 140, fx: ['✊', '✦'], tint: '120,220,80',
+      shell: ['#6a7a52', '#435234', '#1f2817'], rim: '#7d8b62', shoe: ['#5fa83a', '#2f6a1f'], scutes: '#1c2513',
+      skin: ['#a6e05c', '#62ad3a', '#2f6a1f'], limbB: '#4f932d', legB: '#4c8d2c', tail: '#5a9c33', glove: '#86c84e',
+      brow: 'M386 50L420 64M432 64L452 52', bare: bareFoot(['#9ad856', '#5aa035', '#2f6a1f']), thigh: shorts('#7b4fa8'),
+      chest(c){ c.fillStyle = grad(c, 260, 150, 380, 300, ['#a6e05c', '#62ad3a', '#356f22']); c.fillRect(230, 140, 170, 180);
+        across(c, () => { c.strokeStyle = 'rgba(20,50,10,.6)'; c.lineWidth = 3;
+          c.beginPath(); c.moveTo(-34, -52); c.quadraticCurveTo(-18, -26, 0, -40); c.quadraticCurveTo(18, -26, 34, -52); c.stroke();
+          for (const y of [-14, 8, 30]) { c.beginPath(); c.moveTo(-16, y); c.quadraticCurveTo(0, y + 6, 16, y); c.stroke(); }
+          c.beginPath(); c.moveTo(0, -36); c.lineTo(0, 44); c.stroke();
+          shape(c, [[-60, 56], [60, 56], [60, 110], [-60, 110], [-60, 70], [-46, 62], [-34, 72], [-20, 60], [-6, 70], [8, 60], [22, 72], [36, 62], [50, 70], [60, 62]], '#7b4fa8', 2); }); },
+      armDraw(c, near){ hulkArm(c, near); },   // his own big arms and fists
+      headMid(c){ SH(c, 'M348 112Q338 72 366 54L360 38L380 46L384 26L400 40L412 24L420 42L438 32L438 52Q450 56 456 68Q434 58 412 62Q388 66 376 84Q366 98 366 114Z', '#151515'); } },
+    { key: 'thor', name: 'Thor', label: 'Thor · hammer flight', music: 'rock', bpm: 132, fx: ['⚡', '✦'], tint: '150,200,255',
+      shell: ['#5a616c', '#363c45', '#181b20'], rim: '#9aa3ad', shoe: ['#2c2f35', '#101114'],
+      leg: ['#5a6270', '#3c434e', '#1f242b'], limbB: '#7f9e43', legB: '#353b45', tail: '#8eaa4c', glove: '#fff0c5', boot: ['#3a3d44', '#24272c', '#111215'], scutes: '#22262c', spots: true,
+      cape(c, o, hh){ capeShape(c, o, hh, ['#dc3b2b', '#a11d16', '#5a0e0b']); },
+      chest(c){ c.fillStyle = grad(c, 260, 150, 380, 300, ['#565d68', '#2f343c', '#16191d']); c.fillRect(230, 140, 170, 180);
+        across(c, () => { for (const y of [-46, -16, 14]) for (const x of [-13, 13]) { disc(c, x, y, 8, grad(c, x - 8, y - 8, x + 8, y + 8, ['#f2f4f6', '#a9b1b8', '#5d656c']), 2); }
+          c.fillStyle = '#2a2622'; c.fillRect(-60, 44, 120, 12); }); },
+      sleeve(c, near){ c.save(); c.clip(path(near ? 'frontArm' : 'backArm')); const [x, y] = near ? [246, 232] : [424, 228]; disc(c, x, y, 17, '#2d2a28'); ring(c, x, y, 12, '#9aa3ad', 2); c.restore(); },
+      headBack(c){ SH(c, 'M370 70Q330 86 318 150Q312 196 336 208Q342 176 356 160Q360 120 378 96Z', '#e3be55'); },
+      headMid(c){ SH(c, 'M354 104Q348 62 388 48Q422 38 448 54Q440 62 420 60Q396 62 382 80Q372 92 370 106Z', '#e3be55');
+        c.strokeStyle = 'rgba(150,110,20,.7)'; c.lineWidth = 2; c.beginPath(); c.moveTo(372, 64); c.quadraticCurveTo(352, 94, 344, 150); c.stroke(); },
+      headFront(c){ SH(c, 'M378 146Q392 170 420 164Q442 160 450 134Q432 146 414 143Q396 148 378 146Z', '#d9b24a', 2); },
+      handUnder(c, o, hh){ if (hh.hammer === false) return; held(c, () => {
+        c.fillStyle = '#6a4a2a'; c.fillRect(-16, -5, 58, 10); c.lineWidth = 2.2; c.strokeStyle = INK; c.strokeRect(-16, -5, 58, 10);
+        c.strokeStyle = 'rgba(0,0,0,.35)'; for (let x = -10; x < 40; x += 7) { c.beginPath(); c.moveTo(x, -5); c.lineTo(x + 4, 5); c.stroke(); }
+        c.fillStyle = grad(c, 40, -22, 70, 22, ['#e8ecef', '#9ba4ab', '#565e64']); c.fillRect(40, -21, 34, 42); c.lineWidth = 2.6; c.strokeStyle = INK; c.strokeRect(40, -21, 34, 42);
+        c.strokeStyle = 'rgba(0,0,0,.3)'; c.lineWidth = 2; c.strokeRect(46, -15, 22, 30); }, 100, hh.along); } },
+    { key: 'cap', name: 'Captain America', label: 'Captain America · shield throw', music: 'sporty', bpm: 132, fx: ['★', '✦'], tint: '90,140,255',
+      shell: ['#5d7fcf', '#34539f', '#1a2d5e'], rim: '#dfe6f2', shoe: ['#c0453a', '#5e1913'], scutes: '#c9d4ea',
+      arm: ['#4a74c8', '#2f4f9a', '#1a2f63'], leg: ['#4166b4', '#29457f', '#172a52'], limbB: '#2a4588', legB: '#26407a', tail: '#2f4f9a', glove: '#b5332b',
+      boot: ['#c94a3e', '#962a22', '#5e1913'],
+      chest(c){ c.fillStyle = grad(c, 260, 150, 380, 300, ['#4f7ad0', '#2f4f9a', '#1a2f63']); c.fillRect(230, 140, 170, 180);
+        across(c, () => { star(c, 0, -30, 17, '#f4f6fa', 2);
+          for (let x = -60, i = 0; x < 60; x += 11, i++) { c.fillStyle = i % 2 ? '#f4f6fa' : '#c8322f'; c.fillRect(x, 4, 11, 100); }
+          c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.moveTo(-60, 4); c.lineTo(60, 4); c.stroke(); }); },
+      headMid(c){ SH(c, 'M352 110Q344 64 384 50Q420 40 448 58Q454 66 452 76Q422 66 398 70Q378 76 370 104Z', grad(c, 350, 50, 450, 110, ['#5a84d6', '#2f4f9a', '#1a2f63']));
+        c.strokeStyle = '#f4f6fa'; c.lineWidth = 4.5; c.beginPath(); c.moveTo(378, 84); c.lineTo(388, 60); c.lineTo(398, 84); c.moveTo(382, 76); c.lineTo(394, 76); c.stroke();
+        c.lineWidth = 3; c.beginPath(); c.moveTo(364, 90); c.lineTo(354, 80); c.moveTo(366, 96); c.lineTo(354, 92); c.stroke(); },
+      hand(c, o, hh){ if (hh.shield === false) return; shieldAt(c, 252, 224, 40); } },
+    { key: 'panther', name: 'Black Panther', label: 'Black Panther · kinetic pounce', music: 'hiphop', bpm: 92, fx: ['✦', '◆'], tint: '170,110,255',
+      shell: ['#4d4860', '#2c2838', '#121018'], rim: '#c4c4d4', shoe: ['#2a2a30', '#0b0b0e'], scutes: '#a88ae6',
+      skin: ['#62626f', '#33333d', '#15151b'], limbB: '#2a2a33', legB: '#27272f', tail: '#2c2c35',
+      glove: '#d6d9df', boot: ['#34343c', '#1a1a20', '#0b0b0e'], mask: true, shine: 'rgba(200,190,255,.35)',
+      shellArt(c){ c.lineWidth = 7; c.strokeStyle = 'rgba(205,195,255,.5)'; c.stroke(path('shell')); },   // light edges, so the black suit shows on the dark floor
+      chest(c){ c.fillStyle = grad(c, 260, 150, 380, 300, ['#52525e', '#2a2a33', '#101015']); c.fillRect(230, 140, 170, 180);
+        c.strokeStyle = 'rgba(150,110,255,.35)'; c.lineWidth = 1.5;
+        for (let y = 170; y < 310; y += 18) for (let x = 250; x < 390; x += 20) { c.beginPath(); for (let i = 0; i < 6; i++) { const a = i * TAU / 6; c.lineTo(x + (y % 36 ? 10 : 0) + Math.cos(a) * 8, y + Math.sin(a) * 8); } c.closePath(); c.stroke(); }
+        across(c, () => { c.fillStyle = '#e1e3e8'; for (let x = -40; x <= 40; x += 10) { const y = -70 + Math.abs(x) * .45; shape(c, [[x - 5, y], [x + 5, y], [x, y + 12]], '#e1e3e8', 1.4); } });
+        c.lineWidth = 7; c.strokeStyle = 'rgba(205,195,255,.45)'; c.stroke(path('belly')); },
+      headFront(c, o, hh){
+        c.lineWidth = 2.5; c.strokeStyle = 'rgba(205,195,255,.6)'; c.stroke(path('head'));
+        shape(c, [[372, 66], [380, 40], [394, 60]], '#33333d', 2.5); shape(c, [[402, 54], [416, 30], [424, 56]], '#33333d', 2.5);
+        inHead(c, () => { c.strokeStyle = 'rgba(210,214,224,.8)'; c.lineWidth = 2; c.beginPath(); c.moveTo(398, 98); c.quadraticCurveTo(372, 92, 352, 110); c.moveTo(430, 64); c.quadraticCurveTo(410, 56, 388, 66); c.stroke(); });
+        const sq = hh.dizzy ? .5 : Math.max(.15, o.eye);
+        c.save(); c.translate(0, 86); c.scale(1, sq); c.translate(0, -86);
+        shape(c, [[394, 94], [404, 76], [430, 80], [424, 96]], '#f2f4f8', 3); shape(c, [[434, 88], [440, 78], [452, 80], [450, 90]], '#f2f4f8', 3);
+        c.restore(); } },
+    { key: 'strange', name: 'Doctor Strange', label: 'Doctor Strange · mystic arts', music: 'emo', bpm: 76, fx: ['✺', '✦'], tint: '255,160,60',
+      shell: ['#3c4f7a', '#26355a', '#121a30'], rim: '#c7a24a', shoe: ['#6a4a2a', '#2a1a0c'], scutes: '#1a2440',
+      arm: ['#4566b0', '#2a4282', '#172752'], leg: ['#434a60', '#272c3b', '#151821'], limbB: '#24397a', legB: '#232838', tail: '#8eaa4c', glove: '#fff0c5', boot: ['#7a5534', '#4e3420', '#2a1a0c'], spots: true,
+      cape(c, o, hh){ capeShape(c, o, hh, ['#d83a32', '#a41f1a', '#5c0f0c'], true); },
+      chest(c){ c.fillStyle = grad(c, 260, 150, 380, 300, ['#4a6cb8', '#2a4282', '#16244c']); c.fillRect(230, 140, 170, 180);
+        across(c, () => { c.save(); c.rotate(rad(-28)); c.fillStyle = '#8a5a2a'; c.fillRect(-90, -8, 180, 16); c.restore(); c.save(); c.rotate(rad(28)); c.fillStyle = '#7a4e24'; c.fillRect(-90, -8, 180, 16); c.restore();
+          c.fillStyle = '#c99a3a'; c.fillRect(-60, 50, 120, 14); c.lineWidth = 2; c.strokeStyle = INK; c.strokeRect(-60, 50, 120, 14); }); },
+      neck(c){ disc(c, 344, 176, 10, '#e2b84a', 2.5); disc(c, 344, 176, 4, '#3fc46a'); },
+      headBack(c){ SH(c, 'M330 186Q300 140 326 84Q340 120 356 152Z', '#c3302a'); },
+      headMid(c){ SH(c, 'M354 104Q348 64 386 50Q420 42 446 56Q444 64 428 62Q404 62 388 74Q374 86 372 106Z', '#2a2220');
+        c.strokeStyle = '#d6d6d6'; c.lineWidth = 3; c.beginPath(); c.moveTo(360, 98); c.quadraticCurveTo(360, 76, 376, 62); c.stroke(); },
+      headFront(c){ SH(c, 'M428 140Q436 156 446 150Q452 142 450 132Q440 140 428 140Z', '#2a2220', 2); c.lineWidth = 3; c.strokeStyle = '#2a2220'; c.beginPath(); c.moveTo(412, 124); c.quadraticCurveTo(430, 118, 446, 124); c.stroke(); },
+      hand(c, o, hh){ if (hh.magic) { glow(c, HAND[0], HAND[1], 34, '255,170,60', .6); ring(c, HAND[0], HAND[1], 22, 'rgba(255,190,90,.95)', 3); } },
+      handB(c, o, hh){ if (hh.magic) { glow(c, 428, 234, 26, '255,170,60', .5); ring(c, 428, 234, 16, 'rgba(255,190,90,.9)', 2.5); } } },
+    { key: 'ant', name: 'Ant-Man', label: 'Ant-Man · shrink & grow', music: 'surfer', bpm: 150, fx: ['✦', '•'], tint: '255,80,70',
+      shell: ['#d23b33', '#8f1f1b', '#4a0f0d'], rim: '#9aa0a6', shoe: ['#222', '#000'], scutes: '#1a1a1a',
+      skin: ['#d9dde2', '#9aa3ab', '#5b636b'], arm: ['#d8403a', '#a8231e', '#651310'], leg: ['#d8403a', '#a8231e', '#651310'], limbB: '#8d1c18', legB: '#871b17', tail: '#a8231e', glove: '#222226',
+      boot: ['#3a3a40', '#1e1e22', '#0a0a0c'], mask: true, shine: 'rgba(255,255,255,.55)',
+      chest(c){ c.fillStyle = grad(c, 260, 150, 380, 300, ['#de463d', '#a8231e', '#5e120f']); c.fillRect(230, 140, 170, 180);
+        across(c, () => { c.fillStyle = '#1c1c20'; c.fillRect(-11, -95, 22, 190); disc(c, -12, 64, 7, '#c9ced3', 2); disc(c, 12, 64, 7, '#c9ced3', 2); }); },
+      headFront(c, o, hh){
+        c.strokeStyle = INK; c.lineWidth = 3; c.beginPath(); c.moveTo(396, 52); c.quadraticCurveTo(384, 28, 366, 16); c.moveTo(414, 50); c.quadraticCurveTo(410, 26, 398, 10); c.stroke();
+        c.strokeStyle = '#9aa3ab'; c.lineWidth = 1.8; c.stroke(); disc(c, 366, 16, 3.5, '#c41e1e'); disc(c, 398, 10, 3.5, '#c41e1e');
+        inHead(c, () => { c.fillStyle = '#c41e1e'; c.fillRect(352, 40, 12, 150); shape(c, [[404, 118], [450, 112], [452, 140], [408, 146]], '#3b4046', 2.5);
+          c.strokeStyle = '#7c848c'; c.lineWidth = 2; for (let x = 414; x < 448; x += 7) { c.beginPath(); c.moveTo(x, 120); c.lineTo(x + 1, 142); c.stroke(); } });
+        lenses(c, o, hh, [410, 86, 17, 21, -20], [443, 85, 9, 16, -10], '#e2342c', 4.5);
+        c.save(); c.globalAlpha = .55; oval(c, 404, 80, 5, 7, '#fff'); c.restore(); } },
+    { key: 'torch', name: 'Human Torch', label: 'Human Torch · flame on!', music: 'disco', bpm: 118, fx: ['🔥', '✦'], tint: '255,140,40',
+      shell: ['#ffd36a', '#ff8a2a', '#c2410f'], rim: '#ffe08a', shoe: ['#ffb43a', '#c2410f'], scutes: '#fff1a8',
+      skin: ['#fff1a2', '#ffb53b', '#e2531c'], limbB: '#f08a2a', legB: '#ea7a28', tail: '#f39a3a', glove: '#fff4b0', boot: ['#ffd36a', '#ff8a2a', '#c2410f'], shine: 'rgba(255,255,230,.7)',
+      chest(c){ c.fillStyle = grad(c, 260, 150, 380, 300, ['#fffbe0', '#ffd25a', '#ff8a2a']); c.fillRect(230, 140, 170, 180); },
+      headMid(c, o){ flames(c, [[360, 92], [372, 70], [388, 56], [406, 48], [424, 48], [442, 56]], 30, o.ph || 0); },
+      over(c, o){ c.save(); c.globalAlpha = .75; flames(c, [[214, 230], [206, 196], [214, 160], [236, 124], [270, 104], [312, 98]], 26, (o.ph || 0) + 1); c.restore(); } },
+    { key: 'thing', name: 'The Thing', label: 'The Thing · clobberin\' time', music: 'cowboy', bpm: 116, fx: ['✊', '★'], tint: '255,150,70',
+      shell: ['#c98c54', '#93592a', '#553214'], rim: '#d79a62', shoe: ['#d37b34', '#8e4818'], scutes: '#4a2a12',
+      skin: ['#f3a85f', '#d37b34', '#8f4a1a'], limbB: '#b9672a', legB: '#b36428', tail: '#c06c2c', glove: '#e89550', armScale: 1.2,
+      brow: 'M386 58L420 66M432 64L452 58', bare: bareFoot(['#f0a35a', '#d27a32', '#8f4a1a']), thigh: shorts('#2f55a8'),
+      chest(c){ c.fillStyle = grad(c, 260, 150, 380, 300, ['#f3a85f', '#d37b34', '#8f4a1a']); c.fillRect(230, 140, 170, 180);
+        cracks(c, [[[250, 190], [290, 176], [330, 186], [372, 172]], [[256, 230], [300, 220], [340, 232], [378, 222]], [[260, 268], [300, 262], [336, 272]], [[290, 176], [300, 220], [300, 262]], [[330, 186], [340, 232], [336, 272]]], 'rgba(90,40,10,.75)');
+        across(c, () => shape(c, [[-60, 62], [60, 62], [60, 110], [-60, 110]], '#2f55a8', 2)); },
+      sleeve(c, near){ c.save(); c.clip(path(near ? 'frontArm' : 'backArm')); cracks(c, near ? [[[296, 186], [276, 204], [282, 226]], [[262, 192], [252, 214], [236, 222]]] : [[[384, 196], [404, 214], [420, 210]]], 'rgba(90,40,10,.7)'); c.restore(); },
+      headMid(c){ inHead(c, () => cracks(c, [[[344, 150], [370, 126], [366, 98], [392, 70]], [[370, 126], [400, 120], [430, 132]], [[366, 98], [392, 104], [452, 100]], [[392, 70], [420, 62], [446, 76]]], 'rgba(90,40,10,.7)')); },
+      headFront(c){ SH(c, 'M384 66Q406 50 426 60L454 62Q452 72 432 72Q410 68 388 76Z', '#c86f2c', 2.5); } },
+    { key: 'loki', name: 'Loki', label: 'Loki · mischief', music: 'kpop', bpm: 128, fx: ['✦', '✧'], tint: '90,210,110',
+      shell: ['#2f4d2e', '#1c321c', '#0c170c'], rim: '#d6b04a', shoe: ['#1c2a1c', '#060a06'], scutes: '#0a120a',
+      arm: ['#4f8f48', '#2e5e2b', '#173416'], leg: ['#333333', '#1c1c1c', '#0b0b0b'], limbB: '#2a5228', legB: '#1a1a1a', tail: '#8eaa4c', glove: '#1c1c1c', boot: ['#2d3d2d', '#1a241a', '#0a0e0a'], spots: true,
+      cape(c, o, hh){ capeShape(c, o, hh, ['#3a7d3f', '#215025', '#0e2810']); },
+      chest(c){ c.fillStyle = grad(c, 260, 150, 380, 300, ['#2a2f2a', '#151915', '#070907']); c.fillRect(230, 140, 170, 180);
+        across(c, () => { c.fillStyle = '#2e5e2b'; c.fillRect(-30, -40, 60, 120); c.strokeStyle = '#d6b04a'; c.lineWidth = 5; c.beginPath(); c.moveTo(-34, -90); c.lineTo(0, -40); c.lineTo(34, -90); c.stroke(); c.lineWidth = 3; c.beginPath(); c.moveTo(-30, 80); c.lineTo(-30, -40); c.moveTo(30, 80); c.lineTo(30, -40); c.stroke(); }); },
+      sleeve(c, near){ c.save(); c.clip(path(near ? 'frontArm' : 'backArm')); const [x, y] = near ? [252, 228] : [424, 226]; ring(c, x, y, 16, '#d6b04a', 5); c.restore(); },
+      headBack(c){ SH(c, 'M370 70Q330 86 320 150Q316 194 338 204Q342 174 356 160Q360 120 378 96Z', '#141414'); },
+      headMid(c){ SH(c, 'M354 104Q350 62 388 48Q422 38 448 54Q440 62 420 60Q396 62 382 80Q372 92 370 106Z', '#141414'); },
+      headFront(c){
+        const horn = (x, y, cx, cy, ex, ey) => { c.beginPath(); c.moveTo(x - 7, y); c.quadraticCurveTo(cx - 10, cy, ex, ey); c.quadraticCurveTo(cx + 12, cy + 10, x + 9, y); c.closePath(); c.fillStyle = grad(c, x, y, ex, ey, ['#f6d982', '#d6a83a', '#8f6516']); c.fill(); c.lineWidth = 2.5; c.strokeStyle = INK; c.stroke(); };
+        horn(392, 58, 380, 14, 344, 4); horn(414, 54, 414, 10, 384, 2);
+        c.lineWidth = 11; c.strokeStyle = INK; c.beginPath(); c.moveTo(362, 94); c.quadraticCurveTo(392, 58, 454, 62); c.stroke(); c.lineWidth = 7; c.strokeStyle = '#e2b84a'; c.stroke(); },
+      handUnder(c, o, hh){ if (hh.staff === false) return; held(c, () => {
+        c.lineWidth = 7; c.strokeStyle = INK; c.beginPath(); c.moveTo(-70, 0); c.lineTo(80, 0); c.stroke(); c.lineWidth = 4.5; c.strokeStyle = '#d6a83a'; c.stroke();
+        shape(c, [[-70, 0], [-86, -12], [-100, -4], [-90, 4], [-100, 12], [-86, 12]], '#e2b84a', 2.2); disc(c, -80, 0, 6, '#5ad0ff', 2); glow(c, -80, 0, 16, '120,220,255', .7); }, 90); } },
+    { key: 'doom', name: 'Doctor Doom', label: 'Doctor Doom · Doomsday', music: 'metal', bpm: 100, fx: ['✦', '⚡'], tint: '92,203,95',
+      shell: ['#b2bac2', '#737c85', '#363c42'], rim: '#2f7a3a', shoe: ['#9aa3ab', '#3c4248'], scutes: '#3b4248',
+      skin: ['#dce3e8', '#98a1a9', '#545c63'], arm: ['#cfd6dc', '#8d969e', '#4e565d'], leg: ['#cfd6dc', '#8d969e', '#4e565d'], limbB: '#7d868e', legB: '#79828a', tail: '#6c757d', glove: '#6c757d',
+      boot: ['#b9c1c8', '#7a838b', '#3c4248'], mask: true, shine: 'rgba(255,255,255,.6)',
+      cape(c, o, hh){ capeShape(c, o, hh, ['#2f7a3a', '#1c5026', '#0b2610'], true); },
+      chest(c){ c.fillStyle = grad(c, 260, 150, 380, 300, ['#3a8a44', '#21582b', '#0e2a14']); c.fillRect(230, 140, 170, 180);
+        across(c, () => { c.fillStyle = '#5a3c1e'; c.fillRect(-70, 44, 140, 14); disc(c, 0, 51, 10, '#c9a24a', 2); }); },
+      headFront(c, o, hh){
+        inHead(c, () => { c.strokeStyle = 'rgba(40,46,52,.6)'; c.lineWidth = 2; c.beginPath(); c.moveTo(428, 96); c.lineTo(432, 122); c.moveTo(400, 66); c.lineTo(452, 70); c.stroke();
+          [[396, 112], [404, 136], [450, 112], [448, 136], [380, 92]].forEach(([x, y]) => disc(c, x, y, 2.6, '#4e565d')); });
+        const sq = hh.dizzy ? .5 : Math.max(.15, o.eye);
+        c.save(); c.translate(0, 86); c.scale(1, sq); c.translate(0, -86);
+        shape(c, [[396, 90], [402, 82], [426, 84], [424, 92]], '#151a16', 2); shape(c, [[436, 88], [440, 82], [452, 84], [450, 90]], '#151a16', 2);
+        c.restore();
+        c.fillStyle = '#151a16'; c.fillRect(412, 128, 34, 5);
+        SH(c, 'M328 186Q306 128 330 82Q352 34 404 26Q446 24 462 60L452 70Q440 54 418 52Q392 52 380 74Q372 96 372 128Q368 162 352 186Z', grad(c, 320, 30, 460, 186, ['#3c9448', '#215a2b', '#0b2610']), 3); } }
+  ];
+  // the two other looks: Hulk as Bruce Banner, and the Human Torch with his flame out
+  const BANNER = { key: 'banner', shell: ['#8d8650', '#605b32', '#363e22'], rim: '#a49b64', shoe: ['#6a4a2a', '#2a1a0c'],
+    arm: ['#cdbde8', '#a690cf', '#6f5a99'], leg: ['#8a6a4a', '#6b5034', '#3f2e1d'], limbB: '#9a85c4', legB: '#5e462e', tail: '#8eaa4c', glove: '#e8eec0', boot: ['#7a5534', '#4e3420', '#2a1a0c'], spots: true,
+    chest(c){ c.fillStyle = grad(c, 260, 150, 380, 300, ['#d3c4ec', '#a690cf', '#6f5a99']); c.fillRect(230, 140, 170, 180);
+      across(c, () => { c.strokeStyle = 'rgba(60,40,90,.6)'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, -95); c.lineTo(0, 95); c.stroke(); for (let y = -60; y < 80; y += 26) disc(c, 5, y, 3, '#f0ecf6', 1.2); c.strokeRect(-36, -50, 22, 18); }); },
+    neck(c){ SH(c, 'M326 162L346 172L330 188Z', '#e8e0f4', 2); SH(c, 'M352 154L346 172L368 172Z', '#e8e0f4', 2); },
+    headMid(c){ SH(c, 'M356 102Q350 64 386 52Q416 44 442 56Q446 62 440 66Q418 58 398 62Q380 68 374 100Z', '#3a2c22'); c.strokeStyle = '#9b9b9b'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(362, 96); c.quadraticCurveTo(362, 76, 378, 62); c.stroke(); },
+    headFront(c){ c.lineWidth = 3; c.strokeStyle = '#2a2220'; c.beginPath(); c.ellipse(409, 86, 25, 28, rad(-15), 0, TAU); c.stroke(); c.beginPath(); c.ellipse(441, 84, 15, 22, 0, 0, TAU); c.stroke(); c.beginPath(); c.moveTo(430, 82); c.lineTo(427, 80); c.moveTo(384, 84); c.lineTo(362, 92); c.stroke(); } };
+  const TORCH_OFF = { key: 'torch-off', shell: ['#83947a', '#55634b', '#2c3426'], rim: '#a6b69b', shoe: ['#2a4a94', '#18295a'],
+    arm: ['#4a72c6', '#2a4a94', '#18295a'], leg: ['#4a72c6', '#2a4a94', '#18295a'], limbB: '#24448a', legB: '#224084', tail: '#8eaa4c', glove: '#f2f2f2', boot: ['#3a3a40', '#1e1e22', '#0a0a0c'], spots: true,
+    chest(c){ c.fillStyle = grad(c, 260, 150, 380, 300, ['#4f78cc', '#2a4a94', '#16285a']); c.fillRect(230, 140, 170, 180);
+      across(c, () => { disc(c, 0, -26, 17, '#f4f6fa', 2.5); c.fillStyle = '#2a4a94'; c.font = '900 26px Inter, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('4', 0, -25); c.fillStyle = '#111'; c.fillRect(-60, 40, 120, 8); }); },
+    headMid(c){ SH(c, 'M354 104Q344 70 362 58L364 40L380 50L388 30L400 46L414 28L422 46L440 34L438 54L456 50Q448 62 432 60Q410 58 394 66Q378 76 372 104Z', '#e8c25f'); } };
+  // flames along a line of points (each a tongue of fire pointing up), flickering with t
+  function flames(c, pts, size, t){
+    pts.forEach(([x, y], i) => {
+      const h = size * (1 + .3 * Math.sin(t * 3 + i * 1.7)), w = size * .45, lean = Math.sin(t * 2 + i) * 6;
+      c.beginPath(); c.moveTo(x - w, y + 4); c.quadraticCurveTo(x - w * .8, y - h * .5, x + lean, y - h); c.quadraticCurveTo(x + w * .8, y - h * .5, x + w, y + 4); c.closePath();
+      c.fillStyle = grad(c, x, y, x, y - h, ['#fff7c0', '#ffb43a', 'rgba(232,80,20,.85)']); c.fill();
+    });
+  }
+  function shieldAt(c, x, y, r, squash, spin){
+    c.save(); c.translate(x, y); if (spin) c.rotate(spin); c.scale(squash || 1, 1);
+    [[r, '#c8322f'], [r * .78, '#f4f6fa'], [r * .56, '#c8322f'], [r * .36, '#2f55a8']].forEach(([q, col]) => disc(c, 0, 0, q, col));
+    ring(c, 0, 0, r, INK, 3); star(c, 0, 0, r * .3, '#f4f6fa', 1.2);
+    c.fillStyle = 'rgba(255,255,255,.18)'; c.beginPath(); c.ellipse(-r * .3, -r * .35, r * .5, r * .22, -.5, 0, TAU); c.fill();
+    c.restore();
+  }
+
+  const BASE = R.addLooks(HEROES.map(h => ({ shell: h.shell, rim: h.rim, shoe: h.shoe, hero: h }))
+    .concat([BANNER, TORCH_OFF].map(h => ({ shell: h.shell, rim: h.rim, shoe: h.shoe, hero: h }))));
+  const LOOK = { banner: BASE + HEROES.length, torchOff: BASE + HEROES.length + 1 };
+  HEROES.forEach((h, i) => { h.look = BASE + i; });
+  const byKey = {}; HEROES.forEach(h => { byKey[h.key] = h; });
+
+  /* ---------- the poses (made into frames like the runner's own) ---------- */
+  const swingLegs = q => -10 + 40 * Math.sin(Math.PI * q) - 45 * q;   // Spider-Man's legs through a swing (q 0..1)
+  // d: angles added to the turtle (armF near arm, armB far arm, legF, legB, body, head); jump: up; h: the hero's extras.
+  const pose = (d, more) => Object.assign({ run: 0, tired: 0, ph: 0, pant: 0, drop: 1, eye: 1, cheer: 0, wave: 0, jump: 0, d: d, h: {} }, more || {});
+  R.addPoses({
+    // Spider-Man on a web, 12 moments of a swing (k: how far through it): the front (left) hand holds it (h-hang) or the
+    // back (right) one (h-hangB); the legs trail at the bottom of the swing and swing up in front at its end. Between
+    // webs h-swapFB / h-swapBF: one arm lets go and comes down while the other shoots up for the next web.
+    'h-hang': [12, k => { const q = k / 11, lg = swingLegs(q); return pose({ armF: 120, armB: 25 + 8 * Math.sin(Math.PI * q), legF: lg, legB: lg * .8 + 6, head: -6 - 6 * Math.sin(Math.PI * q) }, { h: { k: k, wind: .5 } }); }],
+    'h-hangB': [12, k => { const q = k / 11, lg = swingLegs(q); return pose({ armF: -15 + 8 * Math.sin(Math.PI * q), armB: -112, legF: lg, legB: lg * .8 + 6, head: -6 - 6 * Math.sin(Math.PI * q) }, { h: { k: k, wind: .5 } }); }],
+    'h-swapFB': [8, k => { const u = ease(k / 7), lg = lerp(-55, -10, k / 7) - 25 * Math.sin(Math.PI * k / 7); return pose({ armF: lerp(120, -15, u), armB: lerp(25, -112, u), legF: lg, legB: lg * .8 + 6, head: -8 }, { h: { k: k, wind: .8 } }); }],
+    'h-swapBF': [8, k => { const u = ease(k / 7), lg = lerp(-55, -10, k / 7) - 25 * Math.sin(Math.PI * k / 7); return pose({ armF: lerp(-15, 120, u), armB: lerp(-112, 25, u), legF: lg, legB: lg * .8 + 6, head: -8 }, { h: { k: k, wind: .8 } }); }],
+    'h-fall': [8, k => { const w = Math.sin(k / 8 * TAU), v = Math.cos(k / 8 * TAU); return pose({ armF: 100 + 40 * w, armB: -110 - 40 * v, legF: -30 + 30 * w, legB: 30 - 30 * w, head: -10 }, { cheer: 1, h: { wind: 1, k: k } }); }],
+    'h-sit': [12, k => pose({ armF: -24, armB: 26, legF: -80, legB: -68, body: -8, head: 6 + 4 * Math.sin(k / 12 * TAU) }, { jump: -44, eye: .6, h: { dizzy: 1, wind: 0 } })],   // sitting, dizzy
+    'h-fly': [12, k => { const w = Math.sin(k / 12 * TAU); return pose({ armF: 118 + 4 * w, armB: -108, legF: 8 + 6 * w, legB: -4 - 4 * w }, { h: { wind: 1, k: k, along: true } }); }],   // a fist forward (turned flat when drawn)
+    'h-jet': [8, k => { const w = Math.sin(k / 8 * TAU); return pose({ armF: -62 + 4 * w, armB: 58, legF: 4 + 4 * w, legB: -4 }, { h: { wind: 1, k: k } }); }],   // arms back along the body (Iron Man)
+    'h-hover': [12, k => { const w = Math.sin(k / 12 * TAU); return pose({ armF: -40 + 6 * w, armB: 16, legF: 16 + 6 * w, legB: -8 - 4 * w }, { h: { wind: .55, k: k } }); }],   // floating upright
+    'h-cast': [8, k => { const w = Math.sin(k / 8 * TAU); return pose({ armF: -148 + 5 * w, armB: -30 + 4 * w }, { h: { magic: 1, wind: .3, k: k, hammer: false, staff: false } }); }],   // both hands forward
+    'h-reach': [2, k => pose({ armF: -142, armB: 10, head: -4 }, { eye: k ? .1 : 1, h: { hammer: false, shield: false, wind: .2 } })],   // a hand out, waiting
+    'h-crouch': [8, k => pose({ armF: -50, armB: 30, legF: -58, legB: 48, body: 14, head: -6 }, { jump: -26, h: { glow: k / 7, wind: .3 } })],
+    'h-leap': [8, k => {
+      const P = [[{ armF: -40, armB: 30, legF: -50, legB: 44, body: 14 }, -24], [{ armF: 60, armB: 40, legF: 30, legB: -30, body: 10 }, 0],
+        [{ armF: 100, armB: -110, legF: -60, legB: -50, body: -8 }, 0], [{ armF: 110, armB: -116, legF: -66, legB: -56, body: -10 }, 0],
+        [{ armF: 104, armB: -112, legF: -56, legB: -48, body: -6 }, 0], [{ armF: 80, armB: -90, legF: -30, legB: -20, body: 0 }, 0],
+        [{ armF: -60, armB: 50, legF: -40, legB: -20, body: 6 }, 0], [{ armF: -40, armB: 30, legF: -54, legB: 46, body: 14 }, -26]][k];
+      return pose(P[0], { jump: P[1], h: { wind: .6 } }); }],
+    'h-throw': [6, k => pose([{ armF: 70, armB: 20, body: -6 }, { armF: 10, armB: 10, body: 0 }, { armF: -80, armB: -10, body: 6 }, { armF: -150, armB: -20, body: 8 }, { armF: -140, armB: -10, body: 4 }, { armF: -120, armB: 0, body: 0 }][k], { h: { shield: k < 3 } })],
+    'h-punch': [6, k => pose([{ armF: 120, armB: -40, body: -8 }, { armF: 96, armB: -30, body: -4 }, { armF: -70, armB: 30, body: 16 }, { armF: -76, armB: 34, body: 18 }, { armF: -66, armB: 26, body: 12 }, { armF: -40, armB: 20, body: 6 }][k], { jump: k === 3 ? -14 : k === 2 || k === 4 ? -8 : 0 })],
+    'h-roar': [8, k => { const w = Math.sin(k / 8 * TAU); return pose({ armF: 56 + 10 * w, armB: -64 - 8 * w, body: -8, head: -10 }, { h: { roar: 1 } }); }],
+    // Thrown by Hulk's blast (knocked): gliding, shoved from behind (arms flung back, feet dragging, mouth wide open);
+    // face down (k: feet kicking up in turn, fists pounding the floor); pushing up off the floor (k 0..7: as it rises,
+    // its hands stay on the floor); shaking it off.
+    'h-glide': [6, k => { const w = Math.sin(k / 6 * TAU); return pose({ armF: 78 + 12 * w, armB: 58 - 12 * w, legF: 20 + 5 * w, legB: 40 - 5 * w, body: -6, head: -16 }, { h: { roar: 1, wind: 1, k: k } }); }],
+    'h-down': [8, k => { const w = Math.sin(k / 8 * TAU); return pose({ armF: 80 + 40 * Math.sin(k / 8 * TAU * 2), armB: -150, legF: 18 + 58 * Math.max(0, w), legB: 18 + 58 * Math.max(0, -w), head: -12 + 8 * Math.sin(k / 8 * TAU * 2) }, { eye: .5, h: { dizzy: 1, wind: .5, k: k } }); }],
+    'h-pushup': [8, k => { const q = k / 7, r = lerp(84, 28, q); return pose({ armF: -r - 6, armB: -r, legF: 12 - 42 * q, legB: 16 - 12 * q, head: -22 + 12 * q }, { eye: .6, h: { dizzy: 1, wind: .3 } }); }],
+    // Thor holding his hammer up to the storm (the near arm straight up); shocked by his lightning: rigid, limbs out,
+    // jerking (k), mouth wide open.
+    'h-storm': [8, k => { const w = Math.sin(k / 8 * TAU); return pose({ armF: 122 + 3 * w, armB: -40 + 6 * w, legF: -18, legB: 22, head: -16 }, { h: { wind: 1, k: k } }); }],
+    'h-shock': [6, k => { const j = [[0, 0], [1, -1], [-1, 1], [1, 1], [-1, -1], [0, 1]][k]; return pose({ armF: 105 + 9 * j[0], armB: -115 + 9 * j[1], legF: -32 + 7 * j[1], legB: 32 + 7 * j[0], body: 3 * j[0], head: -10 + 6 * j[1] }, { jump: 6, h: { roar: 1, wind: 1, k: k } }); }],
+    'h-shake': [6, k => { const w = Math.sin(k / 6 * TAU); return pose({ armF: -20 + 10 * w, armB: 20 - 10 * w, body: 3 * w, head: 16 * w }, { eye: .35, h: { dizzy: 1, wind: .6, k: k } }); }]
+  });
+
+  /* ---------- drawing a hero in the race ---------- */
+
+  const U = R.kit, HT = U.GROUND_Y - 46;   // the turtle's own height in drawing units (top of head to soles)
+  // Puts the drawing's units on screen: its ground point (under the feet) at x, y - lift, h px tall, turned rot degrees
+  // round pivot (in drawing units), scaled.
+  function place(c, x, y, h, p){
+    const u = h * (p.scale || 1) / HT;
+    c.translate(x + (p.dx || 0) * h, y - (p.lift || 0) * h); c.scale(u * (p.flip || 1), u); c.translate(-U.MID_X, -U.GROUND_Y);
+    if (p.rot) { const [px, py] = p.pivot || [300, 230]; c.translate(px, py); c.rotate(rad(p.rot)); c.translate(-px, -py); }
+    return u;
+  }
+  // A frame as one flat colour (its shape), for a flash over it
+  // (painted once for each frame and colour, by the frame's key so the graphics card's copy of it needn't be painted
+  // again; at most 3 new ones a screen frame: past that the flash waits a frame)
+  const tints = new Map();
+  let tintAt = -1, tintsNow = 0;
+  function tinted(img, col){
+    const key = (img.k || '') + '|' + img.width + '|' + col;
+    let cv = tints.get(key);
+    if (cv) return cv;
+    const now = document.timeline && document.timeline.currentTime != null ? document.timeline.currentTime : performance.now();
+    if (now !== tintAt) { tintAt = now; tintsNow = 0; }
+    if (++tintsNow > 3 || !img.k) return null;
+    cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+    const x = cv.getContext('2d');
+    x.drawImage(img, 0, 0); x.globalCompositeOperation = 'source-atop'; x.fillStyle = col; x.fillRect(0, 0, img.width, img.height);
+    tints.set(key, cv);
+    return cv;
+  }
+  // A frame of a look in a state, at the units set by place()
+  function frame(c, look, state, k, px, shout, instead){ const img = R.frame(look, state, k, px, shout, instead); c.drawImage(img, U.BOX.x, U.BOX.y, U.BOX.w, U.BOX.h); return img; }
+
+  // effects (in drawing units)
+  function webLine(c, x, y, len, u, a){ c.save(); c.globalAlpha *= a == null ? 1 : a; c.lineCap = 'round'; c.strokeStyle = 'rgba(240,246,255,.95)'; c.lineWidth = Math.max(2, 1.7 / u);
+    c.beginPath(); c.moveTo(x, y); c.lineTo(x, y - len); c.stroke(); c.restore(); }
+  function webTo(c, a, b, u, al){ c.save(); c.globalAlpha *= al == null ? 1 : al; c.lineCap = 'round'; c.strokeStyle = 'rgba(240,246,255,.95)'; c.lineWidth = Math.max(2, 1.7 / u);
+    c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); c.restore(); }
+  function webSplat(c, x, y, u, al){ c.save(); c.globalAlpha *= al == null ? 1 : al; c.lineCap = 'round'; c.strokeStyle = 'rgba(240,246,255,.85)'; c.lineWidth = Math.max(1.6, 1.3 / u);   // where a web sticks
+    c.beginPath(); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + .3; c.moveTo(x, y); c.lineTo(x + Math.cos(a) * 15, y + Math.sin(a) * 15); } c.stroke(); c.restore(); }
+  // A flame jet (Iron Man's boots, Doom's glide): the flame painted once per colour as a picture, drawn stretched to
+  // its width and flickering length (the same shape and colours as painting it each time).
+  const jetPics = new Map();
+  function jet(c, x, y, len, w, t, rgbIn, rgbOut){
+    const f = len * (.85 + .3 * Math.abs(Math.sin(t * 37 + x))), key = (rgbIn || '') + '/' + (rgbOut || '');
+    if (!(f > 0) || !(w > 0)) return;
+    let cv = jetPics.get(key);
+    if (!cv) { cv = document.createElement('canvas'); cv.width = 64; cv.height = 192; const x2 = cv.getContext('2d'), g = x2.createLinearGradient(0, 0, 0, 192);
+      g.addColorStop(0, 'rgba(' + (rgbIn || '255,255,235') + ',.95)'); g.addColorStop(.35, 'rgba(' + (rgbOut || '255,170,60') + ',.85)'); g.addColorStop(1, 'rgba(' + (rgbOut || '255,90,30') + ',0)');
+      x2.fillStyle = g; x2.beginPath(); x2.moveTo(0, 0); x2.quadraticCurveTo(12.8, 96, 32, 192); x2.quadraticCurveTo(51.2, 96, 64, 0); x2.closePath(); x2.fill(); jetPics.set(key, cv); }
+    c.drawImage(cv, x - w, y, 2 * w, f);
+  }
+  function puffs(c, x, y, t, n, rgb, size, rise){   // smoke rising and fading
+    c.fillStyle = 'rgb(' + rgb + ')';   // (the colour once, not for every puff)
+    n = Math.max(1, Math.round(n * DETAIL));
+    for (let i = 0; i < n; i++) { const q = (t * .9 + i / n) % 1; c.globalAlpha = (1 - q) * .55; c.beginPath(); c.arc(x + Math.sin(i * 2.3 + t) * 14, y - q * (rise || 90), size * (.5 + q), 0, TAU); c.fill(); }
+    c.globalAlpha = 1;
+  }
+  function bolt(c, x1, y1, x2, y2, u, seed, rgb){   // a crackle of lightning
+    let s = seed; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+    [[6 / u + 6, 'rgba(' + (rgb || '150,200,255') + ',.35)'], [2.2 / u + 1.5, 'rgba(240,248,255,.95)']].slice(DETAIL < 1 ? 1 : 0).forEach(([w, col]) => {   // (lighter: just the bright line)
+      s = seed; c.beginPath(); c.moveTo(x1, y1);
+      for (let i = 1; i < 7; i++) { const k = i / 7; c.lineTo(lerp(x1, x2, k) + (r() - .5) * 40, lerp(y1, y2, k) + (r() - .5) * 40); }
+      c.lineTo(x2, y2); c.lineWidth = w; c.strokeStyle = col; c.stroke();
+    });
+    c.restore();
+  }
+  function stars(c, x, y, t){ for (let i = 0; i < 3; i++) { const a = t * 4 + i * TAU / 3; star(c, x + Math.cos(a) * 56, y + Math.sin(a) * 16, 13, '#ffe066', 2, a); } }
+  function battery(c, x, y, level){
+    const col = level < .34 ? '#ff5a4a' : level < .67 ? '#ffcf3a' : '#5ff26a';
+    c.save(); c.lineWidth = 4; c.strokeStyle = INK; c.fillStyle = 'rgba(10,14,12,.85)';
+    c.beginPath(); c.roundRect ? c.roundRect(x - 38, y - 18, 76, 36, 7) : c.rect(x - 38, y - 18, 76, 36); c.fill(); c.stroke();
+    c.fillStyle = INK; c.fillRect(x + 38, y - 8, 7, 16);
+    c.fillStyle = col; c.fillRect(x - 33, y - 13, 66 * clamp(level, 0, 1), 26);
+    c.fillStyle = '#fff'; c.beginPath(); c.moveTo(x + 4, y - 12); c.lineTo(x - 8, y + 2); c.lineTo(x, y + 2); c.lineTo(x - 4, y + 13); c.lineTo(x + 9, y - 3); c.lineTo(x + 1, y - 3); c.closePath(); c.fill();
+    c.restore();
+  }
+  function mandala(c, x, y, r, t, rgb){
+    c.save(); c.translate(x, y); glow(c, 0, 0, r * 1.5, rgb, .35); c.strokeStyle = 'rgba(' + rgb + ',.95)'; c.lineWidth = Math.max(2, r * .05);
+    ring(c, 0, 0, r, c.strokeStyle, c.lineWidth); ring(c, 0, 0, r * .72, c.strokeStyle, c.lineWidth * .7);
+    c.rotate(t * 1.6); c.strokeRect(-r * .5, -r * .5, r, r); c.rotate(Math.PI / 4); c.strokeRect(-r * .5, -r * .5, r, r);
+    c.rotate(-t * 3.2); c.beginPath(); for (let i = 1; i <= 16; i++) { const a = i * TAU / 16, cs = Math.cos(a), sn = Math.sin(a); c.moveTo(cs * r * .78, sn * r * .78); c.lineTo(cs * r * .92, sn * r * .92); } c.stroke();   // (the 16 ticks in one stroke)
+    c.restore();
+  }
+  function bits(c, x, y, e, n, col, spread, size){   // pieces flying out and falling (rocks, cloth)
+    for (let i = 0; i < n; i++) { const vx = (Math.sin(i * 12.9898) * .5 + .5 - .5) * spread * 2, vy = -(.5 + (Math.sin(i * 78.233) * .5 + .5)) * spread * 1.4;
+      const px = x + vx * e, py = y + vy * e + 900 * e * e; if (py > y + 30) continue;
+      c.fillStyle = col; c.save(); c.translate(px, py); c.rotate(e * 8 + i); c.fillRect(-size / 2, -size / 2, size, size * .8); c.lineWidth = 1.5; c.strokeStyle = INK; c.strokeRect(-size / 2, -size / 2, size, size * .8); c.restore(); }
+  }
+  function burst(c, x, y, q, rgb, r){ c.save(); c.globalAlpha = 1 - q; ring(c, x, y, (r || 120) * (.3 + q), 'rgba(' + rgb + ',.9)', 8 * (1 - q) + 2); glow(c, x, y, (r || 120) * (.5 + q), rgb, .4 * (1 - q)); c.restore(); }
+  function sparks(c, x, y, t, n, rgb, spread){ c.fillStyle = 'rgb(' + rgb + ')'; n = Math.max(1, Math.round(n * DETAIL)); for (let i = 0; i < n; i++) { const q = (t * 1.3 + i / n) % 1, a = i * 2.4; c.globalAlpha = 1 - q; c.beginPath(); c.arc(x + Math.cos(a) * spread * q, y + Math.sin(a) * spread * q * .6 + q * 40, 4 * (1 - q) + 1.5, 0, TAU); c.fill(); } c.globalAlpha = 1; }
+
+  const IRON_UP = .95;   // how high Iron Man flies: about his own height above the floor
+  const FLY_MID = .58;   // the other fliers (Thor, the Torch, Doctor Strange, Doctor Doom): a middle height
+  const HULK_K = 1.5, BANNER_K = .95, ANT_GIANT = HULK_K * 7 / 6;   // Hulk is half as big again as the others; Banner a little smaller; Ant-Man's giant: Hulk 6 ft, he 7 ft
+  const HAMMER_UP = [238, 50];   // Thor's hammer head, held up to the storm (h-storm)
+  const HAND_UP = (U.GROUND_Y - 106) / HT, HAND_IN = (U.MID_X - 290) / HT;   // the raised front hand (h-hang): how high above the feet, how far back
+  const HAND_UP_B = (U.GROUND_Y - 124) / HT, HAND_IN_B = (U.MID_X - 383) / HT;   // the raised back hand (h-hangB)
+  // The hand's place for a few poses (near hand, in drawing units), for webs and effects
+  const HANG_HAND = [290, 106];                 // the front hand raised (h-hang; the arm reaching up)
+  const HANG_B = [383, 124], FRONT_DOWN = [249, 249], BACK_DOWN = [411, 255];   // the back hand raised (h-hangB); each hand hanging down
+  const lerpP = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k)];
+  // A point given in turtle heights from where the hero is (y up) → the drawing units of the hero as P places it (so an
+  // effect can reach a fixed point, like the anchor of a web, whatever the hero is doing)
+  function toLocal(P, wx, wy){
+    const x = (wx - (P.dx || 0)) * HT / (P.scale || 1) + U.MID_X, y = U.GROUND_Y - (wy - (P.lift || 0)) * HT / (P.scale || 1);
+    if (!P.rot) return [x, y];
+    const [px, py] = P.pivot || [300, 230], r = -rad(P.rot), vx = x - px, vy = y - py;
+    return [px + vx * Math.cos(r) - vy * Math.sin(r), py + vx * Math.sin(r) + vy * Math.cos(r)];
+  }
+  // Spider-Man's web-swinging, by a pendulum's physics. A web is stuck to an anchor up ahead; he swings under it as a
+  // pendulum does (the web's angle a from straight down follows a'' = -(g/L)·a: slowest at the ends, fastest at the
+  // bottom), lets go a little past the bottom, flies on with the speed he had (thrown, under the same gravity), and the
+  // next web catches him at the height and speed he let go with: one smooth path. In units of the web's length L and
+  // 1/ω (ω² = g/L): at(u) is where the hand is (from the anchor, y up) and the web's angle (+ = leaning forward) at time
+  // u of a swing; DL is the ground a swing covers, mean keeps his path centred on his place in the race.
+  const SWING = (() => {
+    const PHI = rad(36), PHM = rad(56), psi0 = Math.asin(PHI / PHM), OM = PHM * Math.cos(psi0);   // he lets go 36° past the bottom of a swing that would reach 56°
+    const TW = 2 * psi0, TF = 2 * OM * Math.sin(PHI), T = TW + TF, DL = 2 * Math.sin(PHI) + OM * Math.cos(PHI) * TF;   // on the web, in the air, both
+    const at = u => {
+      if (u <= TW) { const a = -PHM * Math.sin(u - psi0); return { x: -Math.sin(a), y: -Math.cos(a), a: a, web: true }; }
+      const f = u - TW; return { x: Math.sin(PHI) + OM * Math.cos(PHI) * f, y: -Math.cos(PHI) + OM * Math.sin(PHI) * f - f * f / 2, a: 0, web: false };
+    };
+    let mean = 0; for (let i = 0; i < 400; i++) { const u = (i + .5) / 400 * T; mean += (at(u).x - DL * u / T) / 400; }
+    return { PHI: PHI, TW: TW, TF: TF, T: T, DL: DL, at: at, mean: mean };
+  })();
+  const SPIDER_MID = [320, 230];   // the middle of Spider-Man's body: he turns round it in the air, between webs
+  // The same placement (dx, lift in turtle heights; rot in degrees) turning round another point C instead of P.pivot.
+  function repivot(P, C){
+    const r = rad(P.rot), vx = P.pivot[0] - C[0], vy = P.pivot[1] - C[1], rx = vx * Math.cos(r) - vy * Math.sin(r), ry = vx * Math.sin(r) + vy * Math.cos(r);
+    return { pivot: C, rot: P.rot, dx: P.dx + (vx - rx) / HT, lift: P.lift - (vy - ry) / HT };
+  }
+
+  // Works out how a hero looks now: s = { t (seconds), moving, mt (seconds since it got going), e (seconds stopped),
+  // dur (how long this stop lasts, Infinity at the end), step (stride), f (speed), end (time's up), win (the winner),
+  // idle (before the start), show (in the winner's card) }. Returns what to draw.
+  function plan(H, s){
+    const t = s.t, run = ['run', Math.floor(((s.step / 2) % 1) * R.COUNT.run)], idle = ['idle', (t % 4.3) > 4.15 ? 1 : 0];
+    const fr = (st, fps) => [st, Math.floor(t * fps) % R.COUNT[st]];   // a looping pose's frame now, fps frames a second
+    const rem = s.dur - s.e, q = isFinite(s.dur) ? clamp(s.e / s.dur, 0, 1) : clamp(s.e / 2.2, 0, 1);
+    const P = { look: H.look, st: idle, lift: 0, dx: 0, rot: 0, pivot: null, scale: 1, alpha: 1, fxB: null, fx: null };
+    if (s.intro != null) return entrance(H, s, P, fr, idle);   // after Start, before GO: the entrances
+    if (s.knock != null && !s.end) return knocked(H, s, P, fr, idle);   // thrown by Hulk's blast (whatever it was doing)
+    if (s.zap != null && !s.end) return zapped(H, s, P, fr, idle);   // shocked by Thor's lightning (whatever it was doing)
+    if (s.hit && !s.end && s.hit.kind !== 'shrink') return reacted(H, s, P, fr, idle);   // hit by another hero's skill (whatever it was doing)
+    if (s.smash && s.smash.role === 'cast' && !s.moving && !s.end && s.e < s.smash.hit + (s.smash.span || .75)) return cast(H, s, P, fr, idle);   // its own skill, as a stop begins
+    if (s.smash && s.smash.role !== 'cast' && !s.moving && !s.end) return smashed(H, s, P, fr, run, idle);   // a Hulk smash, Thor's strike
+    if (s.win) { P.st = fr('cheer', 14); }
+    switch (H.key) {
+      case 'spider': {
+        if (s.win) { P.fx = (c, u) => { if ((t % 1.4) < .5) webLine(c, 250, 230, 900 * ((t % 1.4) / .5), u, .8); }; break; }
+        // Web-swinging by a pendulum's physics (SWING): each web is stuck to an anchor up ahead, he swings under it, lets
+        // go a little past the bottom, flies on, and the other hand's web catches him: front (left) hand, back (right)
+        // hand, and so on; the old web goes as he lets go, the new one shoots out and sticks as it catches him. It runs
+        // over the strides the race moves him (so he keeps his place in it): the web as long as it takes for a swing to
+        // cover about 8 strides of ground (hps: turtle heights per stride on screen).
+        const hps = s.hps || .28, L = clamp(8 * hps / SWING.DL, .85, 2.2), per = SWING.DL * L / hps;   // web length (turtle heights), strides per swing
+        const AY = .22 + Math.max(HAND_UP, HAND_UP_B) + L, INN = (HAND_IN + HAND_IN_B) / 2;   // the anchors' height (the feet just off the floor at the bottom)
+        const hold = back => back ? { pivot: HANG_B, up: HAND_UP_B, inn: HAND_IN_B } : { pivot: HANG_HAND, up: HAND_UP, inn: HAND_IN };
+        const off = (h, r) => { const vx = SPIDER_MID[0] - h.pivot[0], vy = SPIDER_MID[1] - h.pivot[1]; return [(vx * Math.cos(r) - vy * Math.sin(r)) / HT, -(vx * Math.sin(r) + vy * Math.cos(r)) / HT]; };
+        const swing = step => {
+          const c = Math.max(0, step) / per, n = Math.floor(c), u = (c - n) * SWING.T, back = n % 2 === 1, h1 = hold(back), h2 = hold(!back);
+          const moved = SWING.DL * L * u / SWING.T, c0 = -SWING.mean * L - INN;   // ground the race has moved him this swing; where its anchor is
+          const w = (x, y) => [c0 + x * L - moved, AY + y * L];   // (web lengths from this swing's anchor → turtle heights from where he is now)
+          const p = SWING.at(u), hand = w(p.x, p.y), A1 = w(0, 0), A2 = w(SWING.DL, 0);
+          if (p.web) {   // on the web: hanging from the hand, along the web
+            return { pivot: h1.pivot, rot: p.a * 180 / Math.PI, lift: hand[1] - h1.up, dx: hand[0] + h1.inn, st: [back ? 'h-hangB' : 'h-hang', Math.round(u / SWING.TW * 11)],
+              hand: h1.pivot, webs: [{ a: h1.pivot, b: A1, k: 1, al: 1 }] };
+          }
+          const q = (u - SWING.TW) / SWING.TF, k = ease(q), R = w.apply(null, (r => [r.x, r.y])(SWING.at(SWING.TW)));   // in the air (R: where he let go)
+          const oA = off(h1, -SWING.PHI), oB = off(h2, SWING.PHI), mid = [hand[0] + lerp(oA[0], oB[0], k), hand[1] + lerp(oA[1], oB[1], k)];   // his middle follows the throw
+          const newHand = lerpP(back ? FRONT_DOWN : BACK_DOWN, h2.pivot, k);
+          return { pivot: SPIDER_MID, rot: lerp(-SWING.PHI, SWING.PHI, k) * 180 / Math.PI, dx: mid[0] - (SPIDER_MID[0] - U.MID_X) / HT, lift: mid[1] - (U.GROUND_Y - SPIDER_MID[1]) / HT,
+            st: [back ? 'h-swapBF' : 'h-swapFB', Math.round(q * 7)], hand: lerpP(h1.pivot, back ? BACK_DOWN : FRONT_DOWN, k),
+            webs: [{ aw: A1, b: R, k: 1 - clamp(q / .35, 0, 1), al: 1 - clamp(q / .35, 0, 1) },   // the old web, let go: gone in a moment
+              { a: newHand, b: A2, k: q > .4 ? ease((q - .4) / .6) : 0, al: 1 }] };   // the new one shooting out to its anchor
+        };
+        const put = (g, k) => { P.st = g.st; P.pivot = g.pivot; P.rot = g.rot * k; P.lift = g.lift * k; P.dx = g.dx * k; };
+        const webs = (g, k) => (c, u) => g.webs.forEach(wb => {   // (webs to points fixed in the scene, whatever he is doing)
+          const a = wb.aw ? toLocal(P, wb.aw[0], wb.aw[1]) : wb.a, b = toLocal(P, wb.b[0], wb.b[1]), f = wb.k * k;
+          if (f <= 0 || wb.al <= 0) return;
+          webTo(c, a, lerpP(a, b, f), u, wb.al); if (f >= 1 && !wb.aw) webSplat(c, b[0], b[1], u, wb.al);
+          if (wb.aw) webSplat(c, a[0], a[1], u, wb.al);
+        });
+        if (s.moving) {
+          const g = swing(s.step), k = ease(s.mt / .3);   // (getting going: up from the floor into the swing)
+          put(g, k); P.fxB = webs(g, k);
+        } else if (!s.idle) {
+          const g = swing(s.step), lift0 = Math.max(0, g.lift), land = Math.max(.14, Math.sqrt(lift0 / 7)), held = g.hand;
+          if (s.e < land) {   // the web snaps: he falls from right where he was, tumbling over once
+            const k = s.e / land; put(g, 1);
+            P.st = fr('h-fall', 16); P.lift = Math.max(0, lift0 - 7 * s.e * s.e); P.dx = g.dx * (1 - ease(k)); P.rot = lerp(g.rot, 360, ease(k));
+            P.fx = (c, u) => webLine(c, held[0], held[1] - 30 - 260 * k, 240, u, 1 - k);   // the snapped end, flying off
+          } else if (rem < .3) {   // a new web: thwip!
+            P.st = ['h-hang', 0]; P.fx = (c, u) => webLine(c, HANG_HAND[0], HANG_HAND[1], 4000 * ease(1 - rem / .3), u);
+          } else { P.st = fr('h-sit', 16); P.fx = c => stars(c, 404, 6, t); }
+        }
+        break;
+      }
+      case 'iron': {
+        const jets = (c, n, len) => { jet(c, 230, 352, len, 14, t); jet(c, 380, 352, len * .8, 11, t + .3); };
+        if (s.moving) {
+          const ramp = ease(s.mt / .45); P.st = fr('h-jet', 20); P.lift = (IRON_UP + .07 * Math.sin(t * 3)) * ramp; P.rot = 66 * ramp; P.pivot = [310, 240];   // high up
+          P.fxB = c => jets(c, 2, 90 + 40 * ramp);
+        } else if (s.win) { P.lift = .25 + .04 * Math.sin(t * 4); P.fxB = c => jets(c, 2, 70); }
+        else if (!s.idle) {
+          if (s.e < .4) {   // out of fuel: the jets sputter and he comes down
+            const k = ease(s.e / .4); P.st = fr('h-jet', 20); P.lift = IRON_UP * (1 - k); P.rot = 66 * (1 - k); P.pivot = [310, 240];
+            P.fxB = c => { if (Math.sin(t * 60) > 0) jets(c, 2, 40 * (1 - k)); puffs(c, 300, 300, t, 4, '70,70,70', 16, 120); };
+          } else {   // recharging: the battery fills; the jets light again just before he goes
+            const lv = isFinite(s.dur) ? clamp((s.e - .4) / Math.max(.2, s.dur - .6), 0, 1) : clamp((s.e - .4) / 1.6, 0, 1);
+            P.fx = c => { battery(c, 404, 2, lv); glow(c, 340, 196, 40, '170,240,255', .35 + .3 * Math.sin(t * 8)); };
+            if (rem < .25) P.fxB = c => jets(c, 2, 60 * (1 - rem / .25));
+          }
+        }
+        break;
+      }
+      case 'hulk': {
+        P.scale = HULK_K;
+        if (s.moving) {
+          const p = (s.step / 3) % 1;
+          const k = p < .14 ? 0 : p < .22 ? 1 : p < .82 ? 2 + Math.min(3, Math.floor((p - .22) / .6 * 4)) : p < .94 ? 6 : 7;
+          P.st = ['h-leap', k]; P.lift = p > .18 && p < .86 ? Math.sin(Math.PI * (p - .18) / .68) * .7 : 0;
+          if (p > .86) P.fx = c => { const g = (p - .86) / .14; c.globalAlpha = 1 - g; ['#9a9a8a', '#bdbdb0'].forEach((col, i) => { c.fillStyle = col; c.beginPath(); c.ellipse(300 + (i ? 60 : -60) * (.5 + g), 360, 40 * (.4 + g), 12, 0, 0, TAU); c.fill(); }); c.globalAlpha = 1; };
+        } else if (s.win) { P.st = Math.floor(t / .9) % 2 ? fr('h-roar', 16) : fr('cheer', 14); }
+        else if (!s.idle) {
+          if (s.e < .45) {   // shrinking into Banner
+            const k = ease(s.e / .45); P.look = s.e < .25 ? H.look : LOOK.banner; P.scale = lerp(HULK_K, BANNER_K, k);
+            P.fx = c => { burst(c, 320, 220, k, '120,230,80', 160); puffs(c, 320, 300, t, 5, '140,200,110', 22, 100); };
+          } else if (rem < .5) {   // ...and back into Hulk
+            const k = ease(1 - rem / .5); P.look = k < .5 ? LOOK.banner : H.look; P.st = fr('h-roar', 20); P.scale = lerp(BANNER_K, HULK_K, k);
+            P.fxB = c => glow(c, 320, 220, 200 * (.5 + k), '120,230,80', .5 * k);
+            P.fx = c => { if (k > .5) { burst(c, 320, 220, (k - .5) * 2, '150,240,90', 170); bits(c, 320, 240, (k - .5) * .6, 8, '#a690cf', 260, 14); } };
+          } else { P.look = LOOK.banner; P.scale = BANNER_K; P.st = s.e < 1.4 ? fr('tired', 19) : idle; }
+        }
+        break;
+      }
+      case 'thor': {
+        const away = (c, x, y, spin) => { c.save(); c.translate(x, y); c.rotate(spin); c.translate(-HAND[0], -HAND[1]); H.handUnder(c, {}, {}); c.restore(); };
+        if (s.moving) {
+          const ramp = ease(s.mt / .3); P.st = fr('h-fly', 24); P.lift = (FLY_MID + .04 * Math.sin(t * 3)) * ramp; P.rot = 68 * ramp; P.pivot = [310, 240];
+          P.fx = (c, u) => { if ((t * 3) % 1 < .22) bolt(c, 300, 100, 300 + Math.sin(t * 9) * 60, -40, u, Math.floor(t * 20) + 1); };
+        } else if (s.win) { P.fx = (c, u) => { if ((t * 1.2) % 1 < .25) bolt(c, 260, -500, 270, 170, u, Math.floor(t * 9) + 7); }; }
+        else if (!s.idle) {
+          const range = s.show ? 520 : 1100, back = s.end ? 1.8 : s.dur;
+          const out = clamp(s.e / Math.min(.6, back * .4), 0, 1), home = clamp((s.e - back * .62) / (back * .38), 0, 1);
+          if (home >= 1) P.st = idle;
+          else {
+            P.st = ['h-reach', (t % 3) > 2.9 ? 1 : 0];
+            if (s.e < .3) { const k = ease(s.e / .3); P.st = fr('h-fall', 24); P.lift = FLY_MID * (1 - k); P.rot = 68 * (1 - k); P.pivot = [310, 240]; }
+            P.fx = (c, u) => { const d = home > 0 ? range * (1 - ease(home)) : range * ease(out); if (d < range) away(c, HAND[0] + 40 + d, HAND[1] - 30 - Math.sin(Math.PI * (home || out)) * 60, t * 18);
+              if (home > .85) bolt(c, 250, -300, 250, 200, u, Math.floor(t * 30) + 3); };
+          }
+        }
+        break;
+      }
+      case 'cap': {
+        if (s.moving) { P.st = run; if (s.f > 1.5) P.fx = c => speedLines(c, U.BOX.x, U.BOX.y, U.BOX.w, U.BOX.h, t); }
+        else if (!s.idle && !s.win) {
+          const back = s.end ? 1.6 : s.dur, range = s.show ? 460 : 1000, a = clamp((s.e - .22) / Math.max(.3, back - .3), 0, 1);
+          if (s.e < .3) P.st = ['h-throw', Math.min(3, Math.floor(s.e / .3 * 4))];
+          else P.st = a >= 1 ? idle : ['h-reach', 0];
+          if (s.e > .22 && a < 1) P.fx = c => shieldAt(c, 300 + Math.sin(Math.PI * a) * range, 210 - Math.sin(Math.PI * a) * 70, 40, .45 + .2 * Math.sin(t * 30), 0);
+        }
+        break;
+      }
+      case 'panther': {
+        if (s.moving) { P.st = run; P.rot = 12; P.pivot = [320, 360]; if (s.f > 1.5) P.fx = c => { c.save(); c.globalCompositeOperation = 'lighter'; speedLines(c, U.BOX.x, U.BOX.y, U.BOX.w, U.BOX.h, t); c.restore(); }; }
+        else if (s.win) { P.fxB = c => glow(c, 320, 220, 190, '170,110,255', .3 + .15 * Math.sin(t * 6)); }
+        else if (!s.idle) {
+          const back = s.end ? 1.6 : s.dur;
+          if (s.e < back - .05 || s.end && s.e < 1.6) {
+            P.st = fr('h-crouch', 16);
+            P.fxB = c => glow(c, 320, 240, 150 + 80 * q, '170,110,255', .25 + .45 * q);
+            P.fx = c => { c.strokeStyle = 'rgba(200,160,255,' + (.4 + .5 * q) + ')'; c.lineWidth = 3; for (let i = 0; i < 6; i++) { const a = t * 3 + i; c.beginPath(); c.arc(320, 240, 110 + 30 * Math.sin(a), a, a + .8); c.stroke(); }
+              if (rem < .2) burst(c, 320, 260, 1 - rem / .2, '190,140,255', 180); };
+          }
+        }
+        break;
+      }
+      case 'strange': {
+        if (s.moving) {
+          const ramp = ease(s.mt / .3); P.st = fr('h-hover', 18); P.lift = (FLY_MID + .04 * Math.sin(t * 2.5)) * ramp;
+          P.fxB = c => { c.save(); c.translate(310, 372); c.scale(1, .28); mandala(c, 0, 0, 95, t, '255,160,60'); c.restore(); };
+          P.fx = c => sparks(c, 230, 260, t, 6, '255,190,90', 120);
+        } else if (s.win) { P.st = fr('h-cast', 12); P.lift = .18; P.fx = c => mandala(c, 470, 220, 70, t, '255,160,60'); }
+        else if (!s.idle) {
+          if (s.e < .3) { const k = ease(s.e / .3); P.st = ['h-hover', 0]; P.lift = FLY_MID * (1 - k); P.fx = c => sparks(c, 300, 200, t, 10, '255,170,60', 160); }
+          else { P.st = fr('h-cast', 12); const r = 70 * ease(isFinite(s.dur) ? (s.e - .3) / Math.max(.2, s.dur - .5) : (s.e - .3) / 1.2);
+            P.fx = c => { mandala(c, 470, 222, Math.max(8, r), t, '255,160,60'); if (rem < .2) burst(c, 470, 222, 1 - rem / .2, '255,190,90', 120); }; }
+        }
+        break;
+      }
+      case 'ant': {   // runs as a giant (twice Hulk's size), shrinks to ant size when he stops, grows back to go on
+        if (s.moving) {
+          const grow = ease(s.mt / .45); P.st = run; P.scale = lerp(1, ANT_GIANT, grow);
+          if (s.mt < .5) P.fx = c => sparks(c, 320, 240, t * 2, 14, '255,90,80', 220);
+        }
+        else if (!s.idle && !s.win) {
+          const back = s.end ? 1.6 : s.dur, down = ease(s.e / .3), up = ease(1 - (back - s.e) / .25);
+          P.scale = s.e > back ? 1 : lerp(s.show ? 1 : ANT_GIANT, .2, down) + (back - s.e < .25 ? (1 - .2) * up : 0);   // (from giant down to ant size; back to his own size to go on)
+          P.st = P.scale < .5 ? ['run', Math.floor(t * 28) % R.COUNT.run] : idle;
+          P.fx = c => { if (s.e < .3 || Math.abs(back - s.e) < .3) sparks(c, 320, 240, t * 2, 12, '255,90,80', 200); };
+        }
+        break;
+      }
+      case 'torch': {
+        const trail = c => { for (let i = 0, n9 = Math.max(3, Math.round(9 * DETAIL)); i < n9; i++) { const q2 = (t * 2.2 + i / n9) % 1; c.globalAlpha = (1 - q2) * .8; c.fillStyle = q2 < .3 ? '#fff2a8' : q2 < .6 ? '#ffae3a' : '#e8501c'; c.beginPath(); c.arc(300 + Math.sin(i * 3 + t * 5) * 30, 330 + q2 * 260, 26 * (1 - q2) + 6, 0, TAU); c.fill(); } c.globalAlpha = 1; };
+        if (s.moving) { const ramp = ease(s.mt / .3); P.st = fr('h-fly', 24); P.lift = (FLY_MID + .05 * Math.sin(t * 3)) * ramp; P.rot = 68 * ramp; P.pivot = [310, 240];
+          P.fxB = c => { glow(c, 310, 220, 220, '255,150,40', .35); trail(c); }; }
+        else if (s.win) { P.fxB = c => glow(c, 310, 220, 220, '255,150,40', .4); }
+        else if (!s.idle) {
+          if (s.e < .35) { const k = ease(s.e / .35); P.look = s.e < .15 ? H.look : LOOK.torchOff; P.st = fr('h-fall', 24); P.lift = FLY_MID * (1 - k); P.rot = 68 * (1 - k); P.pivot = [310, 240]; P.fx = c => puffs(c, 320, 200, t, 6, '90,90,90', 24, 140); }
+          else if (rem < .3) { const k = 1 - rem / .3; P.look = k > .4 ? H.look : LOOK.torchOff; P.fx = c => burst(c, 320, 220, k, '255,160,50', 200); }
+          else { P.look = LOOK.torchOff; P.st = s.e < 1.5 ? fr('tired', 19) : idle; P.fx = c => puffs(c, 330, 120, t, 4, '120,120,120', 14, 110); }
+        }
+        break;
+      }
+      case 'thing': {
+        P.scale = 1.1;
+        const ball = s.moving && !s.show ? (s.f > 1.5 ? ease((s.sp == null ? 9 : s.sp) / .18) : 1 - ease((s.sp == null ? 9 : s.sp) / .18)) : 0;   // curled up into a rock ball on a spurt (0..1)
+        if (ball > 0) { P.st = run; P.alpha = 1 - ball; P.fxB = (c, u) => rockBall(c, u, ball, s.step, t); }
+        else if (s.moving) { P.st = run; const p = (s.step / 2) % .5; if (p < .08) P.fx = c => { c.globalAlpha = .5; c.fillStyle = '#b8a890'; c.beginPath(); c.ellipse(300, 362, 70, 10, 0, 0, TAU); c.fill(); c.globalAlpha = 1; }; }
+        else if (!s.idle && !s.win) {
+          if (s.e < .6) { P.st = ['h-punch', Math.min(5, Math.floor(s.e / .6 * 6))];
+            if (s.e > .2) P.fx = c => { const e = s.e - .2; c.strokeStyle = INK; c.lineWidth = 3; c.beginPath(); c.moveTo(160, 364); c.lineTo(190, 356); c.lineTo(214, 368); c.lineTo(240, 358); c.lineTo(262, 366); c.stroke(); bits(c, 210, 350, e, 10, '#9a7a5a', 300, 16); }; }
+          else P.st = idle;
+        }
+        break;
+      }
+      case 'loki': {
+        if (s.moving) P.st = run;
+        else if (s.win) P.fx = c => sparks(c, 320, 120, t, 10, '120,240,140', 200);
+        else if (!s.idle) {
+          const back = s.end ? 1.6 : s.dur, gone = ease(s.e / .3), again = back - s.e < .3 ? ease(1 - (back - s.e) / .3) : s.e > back ? 1 : 0;
+          P.alpha = Math.max(1 - gone, again);
+          P.fx = c => { if (s.e < .5) puffs(c, 320, 300, s.e * 2, 7, '80,190,100', 50 * (1 + s.e * 2), 200); if (again > 0 && again < 1) puffs(c, 320, 300, again, 6, '80,190,100', 46, 160); if (P.alpha < .5) sparks(c, 320, 220, t, 8, '140,255,160', 120); };
+        }
+        break;
+      }
+      case 'doom': {
+        const hands = (c, a) => { glow(c, 240, 238, 40, '92,203,95', a); glow(c, 430, 234, 32, '92,203,95', a); };
+        if (s.moving) { const ramp = ease(s.mt / .3); P.st = fr('h-hover', 18); P.lift = (FLY_MID + .04 * Math.sin(t * 2.2)) * ramp;
+          P.fxB = c => { jet(c, 230, 352, 70, 16, t, '220,255,220', '92,203,95'); jet(c, 380, 352, 56, 13, t + .4, '220,255,220', '92,203,95'); };
+          P.fx = c => { hands(c, .7); sparks(c, 250, 300, t, 6, '140,240,140', 120); }; }
+        else if (s.win) { P.st = fr('h-cast', 12); P.lift = .14; P.fx = (c, u) => { hands(c, .8); if ((t * 2) % 1 < .3) bolt(c, 250, 236, 480, 200, u, Math.floor(t * 20) + 5, '92,203,95'); }; }
+        else if (!s.idle) {
+          if (s.e < .3) { const k = ease(s.e / .3); P.st = ['h-hover', 0]; P.lift = FLY_MID * (1 - k); P.fx = c => { if (Math.sin(t * 50) > 0) hands(c, .6 * (1 - k)); }; }
+          else { P.st = fr('h-cast', 12);
+            P.fx = (c, u) => { const g = q; hands(c, .5 + .4 * g); glow(c, 480, 220, 30 + 50 * g, '120,240,120', .6);
+              if ((t * 4) % 1 < .5) bolt(c, 250, 236, 470, 220, u, Math.floor(t * 16) + 2, '92,203,95');
+              if (rem < .2) burst(c, 400, 220, 1 - rem / .2, '120,240,120', 160); }; }
+        }
+        break;
+      }
+    }
+    if (s.moving && s.f > 1.5 && !s.win && !s.show) power(H, s, P);   // a spurt: the hero's power
+    if (s.hit && s.hit.kind === 'shrink' && !s.end) shrunk(s, P);   // (shrunk by Ant-Man, whatever it's doing)
+    return P;
+  }
+
+  // An orange ring of sparks (Doctor Strange's portal) behind where the turtle steps out; k: 0 (shut) .. 1 (open).
+  function portalFx(c, k, t){
+    if (k <= 0) return;
+    c.save(); c.translate(236, 210); c.scale(.55, 1);
+    glow(c, 0, 0, 190 * k, '255,150,40', .35 * k);
+    ring(c, 0, 0, 158 * k, 'rgba(255,170,60,.95)', 10 * k + 2); ring(c, 0, 0, 136 * k, 'rgba(255,225,150,.8)', 3);
+    for (let i = 0; i < 28; i++) { const a = t * 5 + i / 28 * TAU, r = 158 * k + Math.sin(t * 9 + i) * 8; disc(c, Math.cos(a) * r, Math.sin(a) * r, 5, i % 3 ? 'rgb(255,190,80)' : 'rgb(255,240,190)'); }
+    c.restore();
+  }
+  // How a hero comes into the field after Start (s.intro: seconds since its entrance began; below 0: not there yet).
+  function entrance(H, s, P, fr, idle){
+    const e = s.intro, t = s.t, k01 = (a, b) => clamp((e - a) / (b - a), 0, 1), walk = ['run', Math.floor(t * 14) % R.COUNT.run];
+    if (e < 0) { P.alpha = 0; return P; }
+    // A flier's own angle to come in from: 15° (low on the left) over the top to 165° (low on the right). Its path is worked
+    // out as if from the left (start: side to the left, up high); from the right it is drawn mirrored until it has landed.
+    const r01 = Math.abs(Math.sin((s.slot || 0) * 12.9898 + H.key.charCodeAt(0) * 1.37) * 43758.5453) % 1, ang = rad(15 + 150 * r01);
+    const side = Math.abs(Math.cos(ang)), up = Math.sin(ang), fromRight = Math.cos(ang) < 0;
+    const mirror = () => { if (fromRight) { P.flip = -1; P.dx = -P.dx; } };
+    switch (H.key) {
+      case 'strange': case 'cap': case 'thing': {   // out of a portal (Doctor Strange opens his own first)
+        const open = ease(k01(0, .3)) * (1 - ease(k01(.95, 1.35)));
+        if (H.key === 'thing') P.scale = 1.1;
+        P.fxB = c => portalFx(c, open, t);
+        if (e < .3) P.alpha = 0;
+        else if (e < .95) { P.alpha = ease(k01(.3, .5)); P.dx = lerp(-.42, 0, ease(k01(.3, .9))); P.st = walk; }
+        else if (H.key === 'strange' && e < 1.8) { P.st = fr('h-cast', 12); P.fx = c => mandala(c, 470, 222, 60 * ease(k01(.95, 1.3)), t, '255,160,60'); }
+        break;
+      }
+      case 'hulk': {   // drops from the sky, smashes the floor, then rages until GO
+        P.scale = HULK_K;
+        if (e < .5) { P.st = ['h-leap', 4]; P.lift = 4.2 * (1 - Math.pow(e / .5, 2));
+          P.fx = c => { c.strokeStyle = 'rgba(255,255,255,.45)'; c.lineWidth = 6; for (let i = 0; i < 5; i++) { c.beginPath(); c.moveTo(250 + i * 30, -60 - i * 20); c.lineTo(250 + i * 30, 60 - i * 10); c.stroke(); } }; }
+        else if (e < .85) { const k = k01(.5, .85); P.st = ['h-punch', 2 + Math.min(2, Math.floor(k * 3))]; P.dx = Math.sin(t * 60) * .02;
+          P.fx = c => { const g = k01(.5, 1.1); c.save(); c.globalAlpha = 1 - g; c.strokeStyle = 'rgba(200,190,170,.9)'; c.lineWidth = 8; c.beginPath(); c.ellipse(318, 364, 80 + 260 * g, 18 + 50 * g, 0, 0, TAU); c.stroke(); c.restore();
+            c.strokeStyle = INK; c.lineWidth = 3; [[318, 364, 200, 372, 150, 360], [318, 364, 420, 370, 470, 380], [318, 364, 300, 382, 250, 390]].forEach(([a, b, x1, y1, x2, y2]) => { c.beginPath(); c.moveTo(a, b); c.lineTo(x1, y1); c.lineTo(x2, y2); c.stroke(); });
+            bits(c, 318, 355, e - .5, 12, '#7d6a52', 380, 18); puffs(c, 318, 350, t, 5, '170,160,140', 34, 110); }; }
+        else { P.st = fr('h-roar', 16); P.dx = Math.sin(t * 40) * .012; P.fxB = c => glow(c, 320, 220, 190, '120,230,80', .25 + .15 * Math.sin(t * 9)); }
+        break;
+      }
+      case 'iron': {   // flies in from his own angle, two loops round and round, then lands
+        const jets = c => { jet(c, 230, 352, 100, 14, t); jet(c, 380, 352, 80, 11, t + .3); };
+        P.pivot = [310, 240];
+        const S = [-3.4 * side, .7 + 3 * up];   // where he comes from (dx, lift), to the start of the loops (0, .7)
+        if (e < .7) { const k = ease(e / .7), dir = 66 + Math.atan2(S[1] - .7, -S[0]) * 180 / Math.PI;
+          P.st = fr('h-jet', 20); P.dx = S[0] * (1 - k); P.lift = .7 + (S[1] - .7) * (1 - k); P.rot = lerp(dir, 66, ease(k01(.45, .7))); P.alpha = ease(k01(0, .15)); P.fxB = jets; }
+        else if (e < 2.4) { const a = TAU * 2 * (e - .7) / 1.7, vx = .9 * Math.cos(a), vy = -.6 * Math.sin(a);
+          P.st = fr('h-jet', 20); P.dx = .9 * Math.sin(a); P.lift = 1.3 - .6 * Math.cos(a); P.rot = 66 + Math.atan2(vy, vx) * 180 / Math.PI; P.fxB = jets; }
+        else if (e < 3) { const k = ease(k01(2.4, 3)); P.st = fr('h-jet', 20); P.lift = .7 * (1 - k); P.rot = 66 * (1 - k); P.fxB = c => { jet(c, 230, 352, 90 * (1 - k) + 20, 14, t); jet(c, 380, 352, 70 * (1 - k) + 16, 11, t + .3); }; }
+        if (e < 3) mirror();
+        break;
+      }
+      case 'thor': {   // flies in with his hammer from his own angle, crackling, and lands in a bolt of lightning, crouched
+        const S = [-3.2 * side, .3 + 2.8 * up];
+        if (e < .7) { const k = ease(e / .7); P.st = fr('h-fly', 20); P.pivot = [310, 240]; P.dx = S[0] * (1 - k); P.lift = S[1] * (1 - k); P.rot = 60 * (.35 + .65 * side) * (1 - k); P.alpha = ease(k01(0, .12)); mirror(); }
+        else if (e < 1.35) P.st = fr('h-crouch', 16);
+        P.fx = (c, u) => { const f = e - .7;
+          if (f < 0) { if ((t * 7) % 1 < .5) bolt(c, 250, 150, 330, 70, u, Math.floor(t * 40) + 2); }   // (crackling as he flies)
+          else if (f < .35) { glow(c, 318, 300, 260 * (1 - f / .35) + 60, '200,225,255', .7 * (1 - f / .35)); bolt(c, 318, -3200, 318, 340, u, 11 + Math.floor(t * 20), '170,210,255'); }
+          else if (f < .6 && (t * 5) % 1 < .3) bolt(c, 270, 180, 380, 120, u, Math.floor(t * 30) + 4); };
+        break;
+      }
+      case 'spider': {   // lowers himself on a web, lets go and lands
+        if (e < .9) { const k = ease(e / .9); P.st = fr('h-hang', 24); P.pivot = HANG_HAND; P.lift = 3.6 * (1 - k); P.dx = -HAND_IN; P.fxB = (c, u) => webLine(c, HANG_HAND[0], HANG_HAND[1], 4000, u); }
+        else if (e < 1.25) { const k = k01(.9, 1.25); P.st = fr('h-crouch', 16); P.dx = -HAND_IN * (1 - ease(k01(.9, 1))); P.fxB = (c, u) => webLine(c, HANG_HAND[0], HANG_HAND[1] - 40, 4000 * (1 - k), u, 1 - k); }
+        break;
+      }
+      case 'panther': {   // a big leap in from behind, landing with a purple flash
+        if (e < .8) { const k = e / .8; P.st = ['h-leap', 3]; P.dx = lerp(-3.2, 0, ease(k)); P.lift = Math.sin(Math.PI * k) * 1.3; P.alpha = ease(k01(0, .15)); }
+        else if (e < 1.15) { P.st = fr('h-crouch', 16); P.fx = c => burst(c, 320, 300, k01(.8, 1.15), '190,140,255', 180); }
+        break;
+      }
+      case 'ant': {   // grows from tiny
+        if (e < .7) { P.scale = lerp(.06, 1, ease(e / .7)); P.st = walk; P.fx = c => sparks(c, 320, 240, t * 2, 12, '255,90,80', 200); }
+        break;
+      }
+      case 'torch': {   // flies in on fire, lands with a burst of flame
+        if (e < .9) { const k = ease(e / .9), S = [-3.2 * side, .3 + 2.6 * up]; P.st = fr('h-fly', 24); P.pivot = [310, 240]; P.dx = S[0] * (1 - k); P.lift = S[1] * (1 - k); P.rot = 68 * (.35 + .65 * side) * (1 - k); P.alpha = ease(k01(0, .15)); mirror();
+          P.fxB = c => { glow(c, 310, 220, 220, '255,150,40', .35); for (let i = 0, n9 = Math.max(3, Math.round(9 * DETAIL)); i < n9; i++) { const q2 = (t * 2.2 + i / n9) % 1; c.globalAlpha = (1 - q2) * .8; c.fillStyle = q2 < .3 ? '#fff2a8' : q2 < .6 ? '#ffae3a' : '#e8501c'; c.beginPath(); c.arc(300, 330 + q2 * 260, 26 * (1 - q2) + 6, 0, TAU); c.fill(); } c.globalAlpha = 1; }; }
+        else if (e < 1.25) P.fx = c => burst(c, 320, 240, k01(.9, 1.25), '255,160,50', 200);
+        break;
+      }
+      case 'loki': {   // out of green smoke
+        P.alpha = ease(k01(.25, .65));
+        if (e < .9) P.fx = c => { puffs(c, 320, 300, e * 1.1, 7, '80,190,100', 50, 180); sparks(c, 320, 220, t, 8, '140,255,160', 140); };
+        break;
+      }
+      case 'doom': {   // glides in on green energy from his own angle
+        if (e < 1.1) { const k = ease(e / 1.1), S = [-3 * side, .2 + 2.8 * up]; P.st = fr('h-hover', 12); P.pivot = [318, 230]; P.dx = S[0] * (1 - k); P.lift = S[1] * (1 - k); P.rot = 14 * side * (1 - k); P.alpha = ease(k01(0, .2)); mirror();
+          P.fxB = c => { jet(c, 230, 352, 80, 16, t, '220,255,220', '92,203,95'); jet(c, 380, 352, 64, 13, t + .4, '220,255,220', '92,203,95'); }; }
+        break;
+      }
+    }
+    return P;
+  }
+
+  // A hero's power while it spurts (the race's own spurts: only how it looks).
+  function power(H, s, P){
+    const t = s.t, pb = P.fxB, pf = P.fx;
+    const add = (b, f) => { if (b) P.fxB = pb ? (c, u) => { pb(c, u); b(c, u); } : b; if (f) P.fx = pf ? (c, u) => { pf(c, u); f(c, u); } : f; };
+    switch (H.key) {
+      case 'iron': add(c => { jet(c, 230, 352, 230, 18, t); jet(c, 380, 352, 190, 15, t + .3); }, (c, u) => streaks(c, u, t, '255,240,200')); break;   // afterburners
+      case 'panther': add(c => glow(c, 318, 230, 240, '190,140,255', .45), (c, u) => { streaks(c, u, t, '200,160,255'); sparks(c, 320, 230, t * 2, 10, '200,160,255', 200); }); break;   // kinetic dash
+      case 'strange': add(c => portalFx(c, .75, t), null); break;   // through a portal
+      case 'torch': add(c => glow(c, 310, 220, 320, '255,150,40', .6), null); break;   // a flare
+      case 'loki': P.ghosts = [{ dx: -.4, alpha: .32 }, { dx: -.8, alpha: .16 }]; add(c => glow(c, 318, 230, 200, '120,230,140', .3), null); break;   // illusions
+      case 'cap': add(null, c => glow(c, 250, 230, 120, '200,215,255', .6)); break;   // shield charge
+      case 'hulk': add(c => glow(c, 318, 240, 280, '120,230,80', .45), null); break;   // rage
+      case 'thor': add(null, (c, u) => { if ((t * 6) % 1 < .5) bolt(c, 240, 130, 400, 100, u, Math.floor(t * 30) + 7); }); break;   // lightning
+      case 'thing': add(c => puffs(c, 300, 360, t, 4, '175,155,120', 30, 60), null); break;   // dust
+      case 'doom': add(c => glow(c, 318, 230, 250, '92,203,95', .45), null); break;   // aura
+      case 'spider': add(null, (c, u) => { c.save(); c.strokeStyle = 'rgba(255,240,120,.9)'; c.lineWidth = Math.max(2, 2 / u); c.lineCap = 'round'; c.beginPath();
+        for (let i = 0; i < 5; i++) { const ang = -2.4 + i * .45, r1 = 110, r2 = 150 + 12 * Math.sin(t * 20 + i); c.moveTo(430 + Math.cos(ang) * r1, 90 + Math.sin(ang) * r1 * .8); c.lineTo(430 + Math.cos(ang) * r2, 90 + Math.sin(ang) * r2 * .8); }
+        c.stroke(); c.restore(); }); break;   // spider-sense
+      case 'ant': add(null, c => sparks(c, 320, 240, t * 2, 10, '255,90,80', 220)); break;
+    }
+  }
+  // A hero's own skill, as a stop begins (s.smash.hit: seconds in when it throws or casts): a flier comes down first; then
+  // the throw or the cast, glowing its colour (the race draws what flies between it and those it hits).
+  const CAST = { cap: 'h-throw', torch: 'h-throw', iron: 'h-cast', spider: 'h-cast', panther: 'h-crouch', strange: 'h-cast', loki: 'h-cast', ant: 'h-cast', doom: 'h-cast' };
+  const CAST_RGB = { cap: '210,225,255', torch: '255,150,40', iron: '150,230,255', spider: '240,246,255', panther: '190,140,255', strange: '255,160,60', loki: '120,240,140', ant: '255,90,80', doom: '92,203,95' };
+  function cast(H, s, P, fr, idle){
+    const e = s.e, t = s.t, f = e - s.smash.hit, key = H.key, rgb = CAST_RGB[key];
+    const air = { iron: [IRON_UP, 66, 'h-jet'], torch: [FLY_MID, 68, 'h-fall'], doom: [FLY_MID, 0, 'h-hover'], strange: [FLY_MID, 0, 'h-hover'] }[key];
+    if (air && e < .3) { const k = ease(e / .3); P.st = fr(air[2], 20); P.lift = air[0] * (1 - k); P.rot = air[1] * (1 - k); P.pivot = [310, 240]; return P; }   // (coming down first)
+    if (key === 'cap') { P.st = f < 0 ? ['h-throw', Math.min(3, Math.floor(clamp((e - s.smash.hit + .3) / .3, 0, 1) * 4))] : f < s.smash.span - .05 ? ['h-reach', 0] : idle; return P; }   // (the shield is out, bouncing: the race draws it)
+    if (key === 'torch') { P.st = ['h-throw', Math.min(5, Math.floor(clamp((e - s.smash.hit + .25) / .45, 0, 1) * 6))]; P.fxB = c => glow(c, 300, 200, 200, rgb, .45); P.fx = c => { if (f < .1) glow(c, 470, 180, 60, '255,230,150', .8); }; return P; }   // (still alight: a fireball from each hand)
+    if (key === 'panther') { P.st = f < 0 ? fr('h-crouch', 16) : fr('h-roar', 16); P.fxB = c => glow(c, 320, 240, 160, rgb, f < 0 ? .3 + .3 * (1 + f / .35) : .6 * Math.max(0, 1 - f / .5));
+      P.fx = c => { if (f >= 0 && f < .5) { c.save(); c.translate(320, 362); c.scale(1, .26); ring(c, 0, 0, 120 + 1100 * f / .5, 'rgba(200,160,255,' + (1 - f / .5).toFixed(3) + ')', 18); c.restore(); } }; return P; }   // (crouched, gathering energy; then it bursts out along the floor)
+    P.st = fr(CAST[key], 12);
+    P.fxB = c => glow(c, 470, 222, 80 + 30 * Math.sin(t * 9), rgb, f < 0 ? .45 : .75 * Math.max(.25, 1 - f / .6));
+    P.fx = (c, u) => { if (key === 'strange') mandala(c, 470, 222, 60, t, rgb); else if (key === 'doom' && (t * 5) % 1 < .5) bolt(c, 440, 230, 560, 210, u, Math.floor(t * 20) + 3, rgb); else sparks(c, 470, 222, t, 8, rgb, 130); };
+    return P;
+  }
+  // Hit by another hero's skill (s.hit: kind, t: seconds since, from: whose): how it reacts (a flier stays up for it).
+  // The race holds it where it was hit meanwhile (pushed a little along its lane), then it catches up.
+  const FIRE = [[250, 330], [300, 250], [360, 175], [405, 95], [285, 160], [345, 300]];   // (where the flames are on a burning turtle)
+  function reacted(H, s, P, fr, idle){
+    const kind = s.hit.kind, f = s.hit.t, t = s.t, air = s.moving ? { iron: IRON_UP, thor: FLY_MID, torch: FLY_MID, doom: FLY_MID, strange: FLY_MID }[H.key] || 0 : 0;
+    P.scale = ownSize(H, s); P.lift = air; P.pivot = [320, 362];
+    if (kind === 'stagger') {   // knocked back a little along its lane: the hit, stumbling back, steadying itself, dizzy
+      const rgb = CAST_RGB[s.hit.from] || '255,255,255';
+      if (f < .12) { P.st = fr('h-shock', 30); P.rot = -16 * f / .12; }
+      else if (f < .55) { P.st = fr('h-fall', 18); P.rot = lerp(-16, -4, (f - .12) / .43); }
+      else { P.st = fr('h-shake', 26); P.rot = -4 * (1 - (f - .55) / .45); }
+      P.fx = c => { if (f < .35) impact(c, 380, 200, f / .35, rgb); if (f > .45) stars(c, 404, 8, t); };
+    } else if (kind === 'burn') {   // set alight by the Torch: flailing in the flames, then black with soot, smoking
+      if (f < 1) {
+        P.st = fr('h-fall', 22); P.lift = air + .05 * Math.abs(Math.sin(t * 13)); P.tint = ['rgb(255,130,40)', .22 + .12 * Math.sin(t * 20)];
+        P.fxB = c => glow(c, 320, 220, 250, '255,140,40', .5);
+        P.fx = c => { flames(c, DETAIL < 1 ? FIRE.slice(0, 3) : FIRE, 95 * (f > .7 ? 1 - .4 * (f - .7) / .3 : 1), t * 3); puffs(c, 330, 30, t, 4, '70,60,55', 22, 150); if (f < .25) impact(c, 330, 220, f / .25, '255,190,90'); };
+      } else {   // burnt: black with soot for a while, smoking, embers glowing, then the soot fades
+        const g = f - 1, k = clamp((g - .55) / .55, 0, 1);
+        P.st = g < .8 ? fr('h-shake', 24) : idle; P.tint = ['rgb(22,16,10)', .85 * (1 - k)];
+        P.fx = c => { c.save(); c.globalAlpha *= 1 - .6 * k; puffs(c, 380, 30, t, 5, '70,70,70', 22, 150); c.restore(); if (k < .6) sparks(c, 320, 240, t, 4, '255,150,60', 120); };
+      }
+    } else if (kind === 'launch') {   // hit by the Thing rolling: thrown up spinning (as by a car), landing, over onto its front, lying stunned, up again
+      P.pivot = [320, 230];
+      if (f < .85) { const k = f / .85; P.st = fr('h-fall', 24); P.lift = air * (1 - k) + 5.6 * k * (1 - k); P.rot = 630 * k;
+        P.fxB = (c, u) => streaks(c, u, t, '230,220,200'); P.fx = c => { if (f < .2) impact(c, 300, 300, f / .2, '230,200,150'); }; }
+      else if (f < 1) { const k = (f - .85) / .15; P.st = fr('h-fall', 16); P.rot = lerp(630, 720, k); P.lift = .1 * Math.sin(Math.PI * k); P.fx = c => dustBurst(c, 320, 366, k, 11, 260, 120, 40); }
+      else {
+        const g = f - 1, down = [400, 362]; P.pivot = down;
+        if (g < .12) { P.st = fr('h-fall', 16); P.rot = 84 * g / .12; }
+        else if (g < .7) { P.st = fr('h-down', 11); P.rot = 84; P.fx = c => { c.save(); c.translate(400, 362); c.rotate(-rad(84)); c.translate(-400, -362); stars(c, 660, 245, t); c.restore(); }; }
+        else { const q = clamp((g - .7) / .4, 0, 1); P.st = q < .5 ? ['h-pushup', Math.round(q * 14)] : fr('h-crouch', 16); P.rot = 84 * (1 - ease(q)); }
+      }
+    } else if (kind === 'webbed') {   // caught in Spider-Man's web: wrapped up, wriggling, then tearing free
+      const free = clamp((f - 1.05) / .3, 0, 1);
+      P.st = free > 0 ? fr('h-shake', 26) : fr('h-shock', 12); P.dx = Math.sin(t * 38) * .014 * (1 - free);
+      P.fx = (c, u) => { c.save(); c.globalAlpha *= 1 - free; web(c, 318, 236, 200, DETAIL < 1 ? 6 : 10, .2, 'rgba(240,246,255,.9)', Math.max(2.4, 2 / u));
+        c.strokeStyle = 'rgba(240,246,255,.85)'; c.lineWidth = Math.max(2, 2 / u); c.beginPath(); for (let i = 0; i < (DETAIL < 1 ? 0 : 5); i++) { c.moveTo(438, 120 + i * 50); c.ellipse(318, 120 + i * 50, 120, 26, -.2, 0, TAU); } c.stroke(); c.restore();
+        if (free > 0 && free < 1) bits(c, 318, 230, free * .6, 8, '#eef3ff', 260, 12); };
+    } else if (kind === 'portal') {   // Doctor Strange opens a portal under it: it drops through, and falls out of another one above
+      P.pivot = [320, 230]; const UP = 1.9;
+      if (f < .45) { const k = ease(f / .45); P.st = fr('h-fall', 20); P.alpha = 1 - k; P.lift = air * (1 - k) - .3 * k; P.scale *= 1 - .3 * k; P.fxB = c => floorPortal(c, 320, 366 - P.lift * HT, Math.min(1, f / .2), t); }
+      else if (f < 1) { P.alpha = 0; P.fxB = c => { floorPortal(c, 320, 366, 1 - clamp((f - .5) / .25, 0, 1), t); floorPortal(c, 320, 362 - UP * HT, clamp((f - .7) / .3, 0, 1), t); }; }
+      else if (f < 1.32) { const k = (f - 1) / .32; P.st = fr('h-fall', 24); P.lift = UP * (1 - k * k); P.rot = 180 * (1 - k); P.fxB = c => floorPortal(c, 320, 362 - (UP - P.lift) * HT, 1 - k, t); }
+      else { const k = (f - 1.32) / .33; P.st = k < .5 ? fr('h-crouch', 16) : fr('h-shake', 24); P.fx = c => dustBurst(c, 320, 366, k, 9, 200, 90, 32); }
+    } else if (kind === 'confused') {   // tricked by Loki: turned round, running the wrong way, green question marks; then the right way again
+      const turned = f < 1.1; P.flip = turned ? -1 : 1;
+      P.st = turned ? ['run', Math.floor(t * 22) % R.COUNT.run] : fr('h-shake', 26);
+      P.fxB = c => glow(c, 320, 220, 200, '120,230,140', .3);
+      P.fx = c => { qmarks(c, t, P.flip); if (f < .25) puffs(c, 320, 200, f * 3, 6, '80,190,100', 40, 140); };
+    } else if (kind === 'levitate') {   // lifted in Doom's green energy, turning slowly, then dropped
+      P.pivot = [320, 230]; const top = Math.max(air, 1.1);
+      if (f < .3) { const k = ease(f / .3); P.st = fr('h-shock', 20); P.lift = lerp(air, top, k); }
+      else if (f < 1.2) { P.st = fr('h-shock', 10); P.lift = top + .08 * Math.sin(t * 6); P.rot = 18 * Math.sin((f - .3) * 5); }
+      else if (f < 1.45) { const k = (f - 1.2) / .25; P.st = fr('h-fall', 24); P.lift = top * (1 - k * k); P.rot = 18 * Math.sin(4.5) * (1 - k); }
+      else { const k = (f - 1.45) / .35; P.st = k < .5 ? fr('h-crouch', 16) : fr('h-shake', 24); P.fx = c => dustBurst(c, 320, 366, k, 9, 220, 100, 34); }
+      if (f < 1.2) { P.tint = ['rgb(120,240,120)', .25]; P.fxB = c => glow(c, 320, 220, 270, '92,203,95', .5);
+        P.fx = (c, u) => { c.save(); c.strokeStyle = 'rgba(150,255,160,.8)'; c.lineWidth = Math.max(2, 3 / u); c.beginPath(); for (let i = 0; i < (DETAIL < 1 ? 1 : 3); i++) { const y = 110 + i * 95 + Math.sin(t * 4 + i) * 10; c.moveTo(470, y); c.ellipse(320, y, 150, 30, 0, 0, TAU); } c.stroke(); c.restore(); }; }
+    }
+    return P;
+  }
+  function shrunk(s, P){   // shrunk by Ant-Man: down to ant size for a second, then back with a pop
+    const f = s.hit.t, k = f < .25 ? 1 - .72 * ease(f / .25) : f < 1.25 ? .28 : f < 1.5 ? .28 + .72 * ease((f - 1.25) / .25) + .15 * Math.sin(Math.PI * (f - 1.25) / .25) : 1;
+    P.scale *= k;
+    const fx = P.fx; P.fx = (c, u) => { if (fx) fx(c, u); if (f < .35 || f > 1.15) sparks(c, 320, 240, s.t * 2, 12, '255,90,80', 220); };
+  }
+  function impact(c, x, y, k, rgb){   // a hit: a flash and lines bursting out (k 0..1)
+    if (k >= 1) return;
+    glow(c, x, y, 160 * (.4 + k), rgb, .7 * (1 - k));
+    c.save(); c.strokeStyle = 'rgba(' + rgb + ',' + (1 - k).toFixed(3) + ')'; c.lineWidth = 8 * (1 - k) + 2; c.lineCap = 'round'; c.beginPath();
+    for (let i = 0; i < 8; i++) { const a = i * TAU / 8 + .3, r1 = 60 + 120 * k, r2 = r1 + 60 * (1 - k); c.moveTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1); c.lineTo(x + Math.cos(a) * r2, y + Math.sin(a) * r2); }
+    c.stroke(); c.restore();
+  }
+  function floorPortal(c, x, y, k, t){   // a portal lying flat (Doctor Strange's): an orange ring of sparks, k: 0 shut .. 1 open
+    if (k <= 0) return;
+    c.save(); c.translate(x, y); c.scale(1, .28);
+    glow(c, 0, 0, 230 * k, '255,150,40', .4 * k);
+    ring(c, 0, 0, 190 * k, 'rgba(255,170,60,.95)', 14 * k + 3); ring(c, 0, 0, 160 * k, 'rgba(255,225,150,.8)', 4);
+    c.fillStyle = 'rgb(255,200,100)'; for (let i = 0; i < 20; i++) { const a = t * 5 + i / 20 * TAU, r = 190 * k + Math.sin(t * 9 + i) * 10; c.beginPath(); c.arc(Math.cos(a) * r, Math.sin(a) * r, 7, 0, TAU); c.fill(); }
+    c.restore();
+  }
+  function qmarks(c, t, flip){   // Loki's trick: green question marks over its head (kept the right way round)
+    c.save(); c.font = '900 96px Inter, Arial, sans-serif'; c.textAlign = 'center'; c.lineWidth = 7; c.strokeStyle = INK; c.fillStyle = '#86ff9e';
+    [[300, -10, 0], [400, -40, 1.3], [500, 0, 2.6]].forEach(([x, y, p]) => { const yy = y + Math.sin(t * 5 + p) * 14; c.save(); c.translate(x, yy); if (flip < 0) c.scale(-1, 1); c.strokeText('?', 0, 0); c.fillText('?', 0, 0); c.restore(); });
+    c.restore();
+  }
+  // The Thing curled up into a ball of rock, rolling (k: how curled up, 0..1; it turns with the ground covered),
+  // painted once as a picture and drawn turned; dust behind.
+  let rockPic = null;
+  function rockBall(c, u, k, step, t){
+    if (!rockPic) {
+      rockPic = document.createElement('canvas'); rockPic.width = rockPic.height = 256; const x = rockPic.getContext('2d');
+      x.translate(128, 128); x.fillStyle = '#c87a3c'; x.beginPath(); x.arc(0, 0, 120, 0, TAU); x.fill();
+      x.save(); x.beginPath(); x.arc(0, 0, 120, 0, TAU); x.clip();
+      const plates = [[-60, -55, 46], [20, -78, 40], [72, -18, 44], [42, 56, 46], [-30, 40, 48], [-84, 22, 36], [0, -8, 30], [-22, 98, 34], [92, 78, 30]];
+      plates.forEach(([px, py, r], i) => { x.fillStyle = i % 2 ? '#a95f2c' : '#d48a4a'; x.beginPath(); for (let j = 0; j < 6; j++) { const a = j * TAU / 6 + i; x.lineTo(px + Math.cos(a) * r, py + Math.sin(a) * r * .9); } x.closePath(); x.fill(); x.lineWidth = 5; x.strokeStyle = '#3a2412'; x.stroke(); });
+      x.fillStyle = 'rgba(0,0,0,.25)'; x.beginPath(); x.arc(30, 40, 120, 0, TAU); x.fill(); x.fillStyle = 'rgba(255,255,255,.18)'; x.beginPath(); x.arc(-40, -46, 50, 0, TAU); x.fill();
+      x.restore(); x.lineWidth = 7; x.strokeStyle = '#1c120a'; x.beginPath(); x.arc(0, 0, 120, 0, TAU); x.stroke();
+    }
+    const r = 150 * k;
+    if (k > .5) { streaks(c, u, t, '230,210,180'); c.save(); c.globalAlpha *= .8; puffs(c, 320 - r * .8, 350, t * 2, 4, '190,170,140', 30, 50); c.restore(); }
+    c.save(); c.translate(320, 362 - r); c.rotate(step * 2.4); c.drawImage(rockPic, -r, -r, 2 * r, 2 * r); c.restore();
+  }
+  const ownSize = (H, s) => H.key === 'hulk' ? HULK_K : H.key === 'thing' ? 1.1 : H.key === 'ant' && s.moving ? ANT_GIANT : 1;   // (thrown or shocked: its usual size)
+  // Shocked by Thor's lightning (s.zap: seconds since it struck): rigid and jerking, flashing white-blue and dark with its
+  // skull showing, crackling all over; then sooty, smoking and dazed, and it runs on (the race holds it where it was
+  // struck meanwhile, then it catches up).
+  function zapped(H, s, P, fr, idle){
+    const f = s.zap, t = s.t, air = s.moving ? { iron: IRON_UP, thor: FLY_MID, torch: FLY_MID, doom: FLY_MID, strange: FLY_MID }[H.key] || 0 : 0;   // (a flier is shocked up in the air)
+    P.scale = ownSize(H, s); P.lift = air;
+    if (f < .85) {
+      const on = Math.floor(t * 10) % 2 === 0;   // (10 flashes a second)
+      P.st = fr('h-shock', 30); P.dx = Math.sin(t * 77) * .02; P.lift = air + .03 + .025 * Math.abs(Math.sin(t * 51));
+      P.tint = on ? ['rgb(220,238,255)', .55] : ['rgb(14,24,52)', .8];
+      P.fxB = c => glow(c, 318, 220, 240, '150,200,255', .45);
+      P.fx = (c, u) => {
+        if (!on) skull(c, u);
+        for (let i = 0; i < 3; i++) { const a = t * 7 + i * TAU / 3; bolt(c, 318 + Math.cos(a) * 70, 220 + Math.sin(a) * 80, 318 + Math.cos(a + .5) * 200, 220 + Math.sin(a + .5) * 170, u, Math.floor(t * 30) + i * 5 + 1, '170,215,255'); }
+      };
+    } else {
+      const k = clamp((f - .85) / .55, 0, 1);
+      P.st = k < .7 ? fr('h-shake', 26) : idle; P.tint = ['rgb(28,24,22)', .5 * (1 - k)];   // (sooty, fading)
+      P.fx = (c, u) => { c.save(); c.globalAlpha *= 1 - k * .5; puffs(c, 395, 40, t, 5, '85,85,85', 18, 120); c.restore(); if ((t * 4) % 1 < .25) bolt(c, 300, 180, 360, 120, u, Math.floor(t * 20) + 9, '170,215,255'); };
+    }
+    return P;
+  }
+  function skull(c, u){   // its skull, showing in the flash (on the head, turned with it)
+    c.save(); c.translate(347, 169); c.rotate(rad(-10)); c.translate(-347, -169);
+    c.fillStyle = '#f2f6ff'; c.strokeStyle = 'rgba(20,30,60,.9)'; c.lineWidth = Math.max(1.5, 1.5 / u);
+    c.beginPath(); c.ellipse(396, 104, 52, 46, 0, 0, TAU); c.fill(); c.stroke();   // (the head)
+    c.beginPath(); c.roundRect ? c.roundRect(372, 132, 52, 28, 8) : c.rect(372, 132, 52, 28); c.fill(); c.stroke();   // (the jaw)
+    c.fillStyle = '#0e1834'; [[380, 104], [418, 100]].forEach(([x, y]) => { c.beginPath(); c.ellipse(x, y, 13, 15, 0, 0, TAU); c.fill(); });   // (the eyes)
+    c.beginPath(); c.moveTo(400, 118); c.lineTo(394, 130); c.lineTo(406, 130); c.closePath(); c.fill();   // (the nose)
+    c.beginPath(); for (let x = 380; x <= 416; x += 9) { c.moveTo(x, 136); c.lineTo(x, 156); } c.stroke();   // (the teeth)
+    c.restore();
+  }
+  function stormRing(c, f, u){   // where Thor lands: lightning spreading over the floor
+    const k = clamp(f / .6, 0, 1), r = 90 + 480 * (1 - (1 - k) * (1 - k));
+    c.save(); c.lineWidth = Math.max(2, 3 / u);
+    c.strokeStyle = 'rgba(160,210,255,' + (.85 * (1 - k)).toFixed(3) + ')'; c.beginPath(); c.ellipse(318, 362, r, r * .26, 0, 0, TAU); c.stroke();
+    c.strokeStyle = 'rgba(240,248,255,' + (.6 * (1 - k)).toFixed(3) + ')'; c.beginPath(); c.ellipse(318, 362, r * .7, r * .18, 0, 0, TAU); c.stroke();
+    c.restore();
+  }
+  function streaks(c, u, t, rgb){   // speed lines behind
+    if (DETAIL < 1) return;
+    c.save(); c.lineCap = 'round'; c.strokeStyle = 'rgba(' + rgb + ',.7)'; c.lineWidth = Math.max(2, 2.2 / u);
+    const off = (t * 900) % 160; for (const [y, len] of [[150, 140], [225, 190], [300, 130]]) { c.beginPath(); c.moveTo(120 - off, y); c.lineTo(120 - off + len, y); c.stroke(); }
+    c.restore();
+  }
+  function dustBurst(c, x, y, d, n, w, hgt, size){   // a puff of dust thrown up off the floor (d 0..1: from the hit until it's gone)
+    if (d <= 0 || d >= 1) return;
+    const k = 1 - (1 - d) * (1 - d), a0 = c.globalAlpha;
+    c.save(); c.fillStyle = 'rgb(190,175,150)';
+    for (let i = 0; i < n; i++) { const a = (i / (n - 1) - .5) * Math.PI * .95, r = .55 + .45 * ((i * .618) % 1);
+      c.globalAlpha = a0 * .45 * Math.pow(1 - d, 1.5); c.beginPath(); c.arc(x + Math.sin(a) * w * r * k, y - Math.cos(a) * hgt * r * k - 8 * k, size * (.55 + .9 * d) * (.7 + .3 * r), 0, TAU); c.fill(); }
+    c.restore();
+  }
+  function wind(c, u, t, k){   // a force staff's wind swirling round it as it glides (k: how strong)
+    c.save(); c.lineCap = 'round'; c.lineWidth = Math.max(2, 2.6 / u); c.strokeStyle = 'rgba(170,255,220,' + (.8 * k).toFixed(3) + ')';
+    for (let i = 0; i < 3; i++) { const a = -t * 10 + i * TAU / 3; c.beginPath(); c.ellipse(310, 235, 200, 118, -.12, a, a + 1.5); c.stroke(); }
+    c.restore();
+  }
+  // Its force staff trail (render): a wind ribbon along the way it glided on screen and fading afterimages of it (tr:
+  // where it was, the newest last; f: seconds since the blast).
+  function forceTrail(c, tr, now, P, dpr, f){
+    const a0 = c.globalAlpha;
+    if (tr.length < 2 || a0 <= .5) return;   // (faded behind the winner: none)
+    const last = tr[tr.length - 1];
+    if (Math.hypot(last.x - tr[0].x, last.y - tr[0].y) > last.h * .3) {   // (only while it moves: one tapered band, thin at the old end, three fine lines in it)
+      const L = [], Rt = [];
+      let nx = 0, ny = -1;
+      tr.forEach((p, i) => {
+        const q = tr[Math.min(tr.length - 1, i + 1)], o = tr[Math.max(0, i - 1)], dx = q.x - o.x, dy = (q.y - q.h * .45) - (o.y - o.h * .45), d = Math.hypot(dx, dy);
+        if (d > .5) { nx = -dy / d; ny = dx / d; }
+        const w = p.h * .3 * (1 - clamp((now - p.t) / .3, 0, 1)), mx = p.x, my = p.y - p.h * .45;
+        L.push([mx + nx * w, my + ny * w]); Rt.push([mx - nx * w, my - ny * w]);
+      });
+      c.save(); c.globalAlpha = a0 * .26; c.fillStyle = 'rgb(150,255,210)'; c.beginPath();
+      L.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); for (let i = Rt.length - 1; i >= 0; i--) c.lineTo(Rt[i][0], Rt[i][1]);
+      c.closePath(); c.fill();
+      c.globalAlpha = a0 * .6; c.strokeStyle = 'rgb(235,255,245)'; c.lineWidth = Math.max(1, last.h * .025); c.lineCap = 'round';
+      for (const k of [-.55, 0, .55]) { c.beginPath(); tr.forEach((p, i) => { const x = (L[i][0] + Rt[i][0]) / 2 + (L[i][0] - Rt[i][0]) / 2 * k, y = (L[i][1] + Rt[i][1]) / 2 + (L[i][1] - Rt[i][1]) / 2 * k; i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke(); }
+      c.restore();
+    }
+    if (f < .62) for (const [age, al] of DETAIL < 1 ? [[.1, .3]] : [[.07, .32], [.14, .19], [.21, .09]]) {   // afterimages
+      const g = tr.reduce((b, p) => Math.abs(now - p.t - age) < Math.abs(now - b.t - age) ? p : b, tr[0]);
+      if (now - g.t < age * .6) continue;
+      c.save(); c.globalAlpha = a0 * al; draw(c, Object.assign({}, P, { st: g.st, rot: g.rot, lift: g.lift, pivot: g.pivot, alpha: 1, fx: null, fxB: null, ghosts: null }), g.x, g.y, g.h, dpr); c.restore();
+    }
+  }
+  // Thrown by Hulk's blast like Dota's force staff (s.knock: seconds since he hit the floor; the race slides it out to the
+  // front of the track at one speed for 0.5 s, then a short skid, and back to its lane once it's up, KNOCK_UP in Race):
+  // gliding, caught by surprise (a wind trail and afterimages behind it: render); tripping face first with a bounce and
+  // a skid in a burst of dust; face down but not still: feet kicking, fists pounding the floor, shivering, a try at getting
+  // up that flops back down, stars; pushing up off the floor, popping onto its feet and shaking it off.
+  function knocked(H, s, P, fr, idle){
+    const f = s.knock, t = s.t, down = [400, 362];   // (it tips over its front foot)
+    P.pivot = down; P.scale = ownSize(H, s);
+    const level = fn => (c, u) => { c.save(); c.translate(down[0], down[1]); c.rotate(-rad(P.rot)); c.translate(-down[0], -down[1]); fn(c, u); c.restore(); };   // (effects level, not turned with the body)
+    const dust = [];   // the dust: [seconds since it was thrown up, x, how big]
+    if (f < .5) {   // the glide
+      const k = f / .5;
+      P.st = fr('h-glide', 18); P.rot = k < .8 ? -9 * Math.min(1, k / .15) : lerp(-9, 12, (k - .8) / .2);
+      P.fxB = (c, u) => { streaks(c, u, t, '190,255,225'); puffs(c, 235, 362, t * 2.5, 5, '190,175,150', 20, 34); };
+      P.fx = (c, u) => wind(c, u, t, 1 - .6 * Math.max(0, (k - .7) / .3));
+      return P;
+    }
+    if (f < .68) {   // trips: face first onto the floor
+      const k = (f - .5) / .18;
+      P.st = fr('h-fall', 20); P.rot = lerp(12, 94, k * k); P.lift = .1 * Math.sin(Math.PI * k);
+      P.fxB = (c, u) => { c.save(); c.globalAlpha *= 1 - k; streaks(c, u, t, '190,255,225'); c.restore(); };
+      return P;
+    }
+    dust.push([f - .68, 560, 1]);   // the slam
+    if (f < .9) {   // a bounce and a skid on its belly
+      const k = (f - .68) / .22;
+      P.st = ['h-down', 0]; P.lift = .07 * Math.sin(Math.PI * Math.min(1, k * 2)); P.rot = 84 + 10 * (1 - k) * Math.cos(Math.PI * k * 2);
+    }
+    else if (f < 2.2) {   // down, but not still: kicking and pounding, and a try at getting up (1.35 to 1.75 s) that flops
+      const tk = (f - 1.35) / .4, up = tk <= 0 || tk >= 1 ? 0 : tk < .7 ? ease(tk / .7) : 1 - Math.pow((tk - .7) / .3, 2);
+      if (up > 0) { P.st = ['h-pushup', Math.round(up * 3)]; P.rot = 84 - 20 * up; }
+      else { P.st = fr('h-down', 11); P.rot = 84 + 1.6 * Math.sin(t * 23); }
+      if (f > 1.75) dust.push([f - 1.75, 600, .55]);   // (flopping back down)
+      P.fx = level(c => { c.translate(660, 245); c.scale(1.6, 1.6); c.translate(-660, -245); stars(c, 660, 245, t); });   // (big: it's dizzy)
+    }
+    else {   // up again
+      const k = (f - 2.2) / .55;
+      if (k < .5) { const q = ease(k / .5); P.st = ['h-pushup', Math.round(q * 7)]; P.rot = lerp(84, 28, q); }   // pushing up off the floor
+      else if (k < .72) { const q = (k - .5) / .22; P.st = fr('h-crouch', 16); P.rot = lerp(28, -8, ease(q)); }   // onto its feet
+      else { const q = (k - .72) / .28; P.st = fr('h-shake', 30); P.rot = -8 * (1 - q); dust.push([f - 2.6, 330, .6]); }   // shaking it off
+    }
+    const fx = P.fx;
+    P.fx = (c, u) => { if (fx) fx(c, u); level(c => dust.forEach(([d, x, k]) => dustBurst(c, x, 366, d / .9, 13, 300 * k, 150 * k, 44 * k)))(c, u); };
+    P.fxB = level((c, u) => {   // its skid in the dust, on the floor behind it, fading
+      const d = f - .68, a = clamp(1 - d / 1.4, 0, 1);
+      if (a <= 0) return;
+      c.save(); c.lineCap = 'round'; c.strokeStyle = 'rgba(70,58,40,' + (.55 * a).toFixed(3) + ')';
+      for (const [y, w] of [[358, 9], [370, 6]]) { c.lineWidth = Math.max(2, w / u * .6); c.beginPath(); c.moveTo(150, y); c.lineTo(470, y); c.stroke(); }
+      c.restore();
+    });
+    return P;
+  }
+  // A Hulk smash, through a stop (s.e: seconds into it, s.dur: how long; s.smash: the part, hit: seconds in when he hits
+  // the floor, away: which way the blast throws it). Hulk leaps and smashes, then roars over the cracked floor; a turtle
+  // near him is blown into the air spinning, lies stunned under stars and gets up back to its place; one in a front lane
+  // is thrown off the track, gone, and climbs back up as its stop ends.
+  function smashed(H, s, P, fr, run, idle){
+    const e = s.e, t = s.t, rem = s.dur - s.e, hitT = s.smash.hit, f = e - hitT, a = s.smash.away || 1;
+    if (s.smash.role === 'thunder') {   // Thor drops out of the sky in a bolt of lightning and holds his hammer up to the storm
+      if (f < 0) { const k = clamp(e / hitT, 0, 1); P.st = fr('h-fly', 24); P.pivot = [310, 240]; P.lift = FLY_MID * (1 - k * k) + .2 * Math.sin(Math.PI * k); P.rot = 68 * (1 - k);
+        P.fx = (c, u) => { if ((t * 9) % 1 < .5) bolt(c, 250, 150, 330, 70, u, Math.floor(t * 40) + 2); }; return P; }
+      P.st = f < .16 ? fr('h-crouch', 16) : f < 1.1 ? fr('h-storm', 12) : idle;
+      P.fxB = (c, u) => { if (f < .6) stormRing(c, f, u); };
+      P.fx = (c, u) => {
+        if (f < .3) { glow(c, 318, 300, 300 * (1 - f / .3) + 60, '200,225,255', .75 * (1 - f / .3)); bolt(c, 318, -3200, 318, 340, u, 11 + Math.floor(t * 20), '170,210,255'); }   // (the bolt he comes down in)
+        else if (f < 1.1 && f > .16 && (t * 6) % 1 < .55) { glow(c, HAMMER_UP[0], HAMMER_UP[1], 120, '170,210,255', .5); bolt(c, HAMMER_UP[0], HAMMER_UP[1], HAMMER_UP[0] + 30, -3000, u, Math.floor(t * 30) + 5, '170,210,255'); }   // (the storm into his raised hammer)
+        if (f < .7) for (let i = 0; i < 4; i++) { if ((t * 8 + i * .27) % 1 < .45) { const a = (i + .5) / 4 * Math.PI; bolt(c, 318, 360, 318 + Math.cos(a) * 300 * (i % 2 ? 1 : -1), 368 + Math.sin(a) * 30, u, Math.floor(t * 25) + i * 7, '170,215,255'); } }   // (crackling over the floor)
+      };
+      return P;
+    }
+    if (s.smash.role === 'smash') {
+      P.scale = HULK_K; P.look = H.look;
+      if (f < 0) { const k = clamp(e / hitT, 0, 1); P.st = ['h-leap', Math.min(4, Math.floor(k * 5))]; P.lift = 1.7 * Math.sin(Math.PI * k); }   // up...
+      else if (f < .3) P.st = fr('h-punch', 18);   // ...and down onto the floor, fists first
+      else P.st = fr('h-roar', 16);
+      if (f >= 0) { P.fxB = (c, u) => smashFloor(c, f, u); P.fx = c => smashDebris(c, f, t); }
+      return P;
+    }
+    if (f < 0) { P.st = idle; return P; }   // (stopped, a moment before the blast reaches it)
+    P.pivot = [318, 230];
+    if (s.smash.role === 'web') {   // stuck in Spider-Man's web: struggling, then tearing free
+      const free = clamp(1 - (rem - .1) / .35, 0, 1);
+      P.st = rem > .25 ? idle : run; P.dx = Math.sin(t * 40) * .015 * (1 - free);
+      P.fx = (c, u) => { c.save(); c.globalAlpha *= 1 - free; web(c, 318, 236, 190, 10, .2, 'rgba(240,246,255,.85)', Math.max(2.4, 2 / u)); c.restore(); };
+      return P;
+    }
+    if (s.smash.role === 'zap') {   // Thor's lightning: shaking with it, then sitting stunned, smoking
+      if (f < .5) { P.st = fr('h-fall', 30); P.dx = Math.sin(t * 70) * .03; P.lift = .08; P.fx = (c, u) => { glow(c, 318, 230, 200, '150,200,255', .5); bolt(c, 250, 120, 390, 300, u, Math.floor(t * 40) + 3); }; }
+      else if (rem > .4) { P.st = fr('h-sit', 16); P.fx = c => { stars(c, 404, 6, t); puffs(c, 380, 90, t, 4, '70,70,70', 16, 90); }; }
+      else P.st = run;
+      return P;
+    }
+    if (s.smash.role === 'force') {   // Hulk's blast: shoved forward along the floor (a force staff), face down in the dust, up again
+      const PUSH = .75, down = [400, 362];   // how far forward (turtle heights); it tips over its front foot
+      const trail = (c, u, k) => { c.save(); c.globalAlpha *= 1 - k; streaks(c, u, t, '200,230,255'); c.restore(); };
+      if (f < .3) { const k = f / .3; P.st = idle; P.dx = PUSH * ease(k); P.rot = 18 * k; P.pivot = down;   // the shove
+        P.fxB = (c, u) => { trail(c, u, 0); puffs(c, 250, 362, t * 2, 4, '190,175,150', 22, 40); }; }
+      else if (f < .55) { const k = (f - .3) / .25; P.st = fr('h-fall', 16); P.dx = PUSH; P.rot = lerp(18, 84, ease(k)); P.pivot = down;   // face first
+        P.fxB = (c, u) => trail(c, u, k); }
+      else if (rem > .45) { P.st = fr('h-fall', 16); P.dx = PUSH; P.rot = 84; P.pivot = down;   // down, stunned
+        P.fx = c => {   // (drawn upright, not turned with the body: dust along it on the floor, stars over its head)
+          c.save(); c.translate(down[0], down[1]); c.rotate(-rad(84)); c.translate(-down[0], -down[1]);
+          const d = f - .55; if (d < 1.1) { c.save(); c.globalAlpha *= 1 - d / 1.1; puffs(c, 540, 356, d * .9 + .05, 8, '190,175,150', 46, 110); c.restore(); }
+          stars(c, 640, 285, t); c.restore(); }; }
+      else { const k = 1 - rem / .45; P.st = k < .6 ? fr('h-crouch', 16) : idle; P.dx = PUSH; P.rot = 84 * (1 - ease(k)); P.pivot = down; }   // up again
+      P.carry = PUSH;   // (where it is ahead of its place in the race: it eases back as it runs on)
+      return P;
+    }
+    if (s.smash.role === 'fall') {   // (older plans) off the track
+      if (f < .45) { const k = f / .45; P.st = fr('h-fall', 16); P.dx = a * .45 * k; P.lift = 1.1 * Math.sin(Math.PI * k * .75); P.rot = a * 260 * k; }
+      else if (f < .95) { const k = (f - .45) / .5; P.st = fr('h-fall', 16); P.dx = a * .5; P.lift = lerp(1.1 * Math.sin(Math.PI * .75), -2.8, k * k); P.rot = a * (260 + 300 * k); P.alpha = 1 - k; }
+      else if (rem > .75) P.alpha = 0;   // gone, below the track
+      else { const k = clamp(1 - rem / .75, 0, 1); P.st = k < .55 ? fr('h-crouch', 16) : run; P.lift = lerp(-1.3, 0, ease(k)); P.dx = a * .5 * (1 - ease(k)); P.alpha = ease(k / .3); }   // climbs back up
+      return P;
+    }
+    const big = { hit: [1.4, .7], shield: [.8, .5], blast: [1.1, .6], stomp: [.9, .45] }[s.smash.role] || [1.4, .7], flash = { shield: '200,215,255', blast: '92,203,95', stomp: '220,190,140' }[s.smash.role];
+    if (f < .6) { const k = f / .6; P.st = fr('h-fall', 16); P.dx = a * big[1] * ease(k); P.lift = big[0] * Math.sin(Math.PI * k); P.rot = a * 360 * k;   // blown into the air, spinning
+      if (flash && f < .3) P.fx = c => glow(c, 318, 230, 210, flash, .55 * (1 - f / .3)); }
+    else if (rem > .4) { P.st = fr('h-sit', 16); P.dx = a * big[1]; P.fx = c => stars(c, 404, 6, t); }   // stunned
+    else { const k = 1 - rem / .4; P.st = run; P.dx = a * big[1] * (1 - ease(k)); }   // up again, back to its place
+    return P;
+  }
+  // The floor where Hulk hit it (f: seconds since): a dent and cracks out from it (fading after a while), a shockwave ring.
+  function smashFloor(c, f, u){
+    const fade = clamp(1 - (f - 1.4) / 1.6, 0, 1);
+    if (fade > 0) {
+      c.save(); c.globalAlpha *= fade; c.lineCap = 'round'; c.lineJoin = 'round';
+      c.fillStyle = 'rgba(18,12,6,.6)'; c.beginPath(); c.ellipse(318, 364, 82, 20, 0, 0, TAU); c.fill();   // the dent
+      c.strokeStyle = 'rgba(24,16,8,.92)'; c.lineWidth = Math.max(3, 2.4 / u);
+      for (let i = 0; i < 10; i++) {
+        const ang = i / 10 * TAU + .25, L = (130 + (i * 37) % 110) * Math.min(1, f / .12);
+        c.beginPath(); c.moveTo(318, 364);
+        for (let j = 1; j <= 4; j++) c.lineTo(318 + Math.cos(ang) * L * j / 4 + ((i * 13 + j * 7) % 11 - 5) * 3, 364 + Math.sin(ang) * L * .28 * j / 4 + ((i * 5 + j * 3) % 7 - 3) * 2);
+        c.stroke();
+      }
+      c.restore();
+    }
+    if (f < .55) { const k = f / .55; c.save(); c.globalAlpha *= 1 - k; c.strokeStyle = 'rgba(240,236,214,.95)'; c.lineWidth = Math.max(4, 7 * (1 - k) / u + 2); c.beginPath(); c.ellipse(318, 364, 60 + 560 * k, 14 + 130 * k, 0, 0, TAU); c.stroke(); c.restore(); }   // the shockwave
+  }
+  // Chunks of the floor (tile green and earth) flying up and falling, and dust rising (f: seconds since the hit).
+  function smashDebris(c, f, t){
+    if (f > 1.6) return;
+    c.save();
+    if (f < 1.1) for (let i = 0; i < 12; i++) {
+      const ang = -Math.PI * (.1 + .8 * ((i * .618) % 1)), v = 420 + (i * 53) % 280, x = 318 + Math.cos(ang) * v * f, y = 352 + Math.sin(ang) * v * f + 950 * f * f;
+      c.globalAlpha = clamp(1 - f / 1.1, 0, 1); c.fillStyle = i % 3 ? '#4d3b29' : '#2f6b4f';
+      c.save(); c.translate(x, y); c.rotate(f * 9 + i); c.fillRect(-8 - (i % 3) * 3, -6, 16 + (i % 3) * 6, 12); c.restore();
+    }
+    c.globalAlpha = clamp(1 - f / 1.6, 0, 1); puffs(c, 318, 345, f * .9 + .1, 7, '175,165,145', 36, 140);   // dust
+    c.restore();
+  }
+
+  // Draws a hero turtle standing at ground point x, y, h px tall (as the runner is drawn), and remembers on tu how far
+  // above the ground it is (tu.lift, px: for its name tag). ctx: { t, phase, sinceEnd, win }.
+  function render(c, tu, x, y, h, dpr, ctx){
+    const H = HEROES[tu.shell - BASE];
+    if (!H) return;
+    const hs = tu.hs || (tu.hs = { moving: false, since: ctx.t, napLen: 0 });
+    const crossed = ctx.crossed != null && ctx.phase !== 'idle' && ctx.phase !== 'count';   // past the finish line: it stops there (as at time's up)
+    const moving = ctx.phase === 'race' && tu.f > 0 && !crossed;
+    if (moving !== hs.moving) { hs.moving = moving; hs.since = ctx.t; hs.napLen = moving ? 0 : (tu.left || 0); }
+    const end = ctx.phase === 'reveal' || ctx.phase === 'done' || crossed;
+    const s = { t: ctx.t + tu.slot * .37, moving: moving, mt: ctx.t - hs.since, e: crossed ? ctx.crossed : end ? ctx.sinceEnd : (tu.napT || 0), dur: end ? Infinity : (tu.napT || 0) + (tu.left || 0),
+      step: tu.step || 0, f: tu.f || 0, end: end, win: ctx.win && ctx.phase === 'done', idle: ctx.phase === 'idle' || ctx.phase === 'count', intro: ctx.intro == null ? null : ctx.intro, hps: ctx.hps, slot: tu.slot, smash: moving ? null : ctx.smash || null, knock: ctx.knock == null ? null : ctx.knock, zap: ctx.zap == null ? null : ctx.zap, hit: ctx.hit || null, sp: null };
+    { const sp = moving && tu.f > 1.5; if (sp !== hs.sp) { hs.sp = sp; hs.spAt = ctx.t; } s.sp = ctx.t - (hs.spAt == null ? -9 : hs.spAt); }   // (how long since a spurt began or ended)
+    const P = plan(H, s);
+    if (P.carry != null) hs.carry = { dx: P.carry, at: ctx.t };   // shoved ahead of its place: eases back as it runs on
+    else if (hs.carry) { const k = (ctx.t - hs.carry.at) / 1.2; if (k >= 1 || !moving) hs.carry = null; else P.dx += hs.carry.dx * (1 - ease(k)); }
+    P.shout = !!ctx.shout;   // ("Assemble!": every hero shouts it)
+    const room = (y - h * 1.15 - 4) / h;   // a high flier near the top of the field stays just inside it
+    if (P.lift > room) P.lift = Math.max(0, room);
+    tu.lift = P.lift * h;
+    if (ctx.knock != null && ctx.knock < 1.2) {   // thrown by Hulk: where it was on screen as it glided (forceTrail)
+      if (!hs.trail || ctx.knock < hs.trailK) hs.trail = [];
+      hs.trailK = ctx.knock;
+      if (ctx.knock < .85) hs.trail.push({ x: x, y: y, h: h, t: ctx.t, st: P.st, rot: P.rot, lift: P.lift, pivot: P.pivot });
+      while (hs.trail.length && ctx.t - hs.trail[0].t > .3) hs.trail.shift();
+      forceTrail(c, hs.trail, ctx.t, P, dpr, ctx.knock);
+    } else hs.trail = null;
+    P.prev = hs.img;   // (shown again if its new frame isn't made yet)
+    if (ctx.fxOff && ctx.knock == null && ctx.zap == null && !s.smash && !s.hit) { P.fx = P.fxB = null; P.ghosts = null; }   // (a slow computer, a big crowd: effects only on the nearest)
+    draw(c, P, x, y, h, dpr);
+    if (P.img) hs.img = P.img;
+  }
+  // The frames a hero will want in a race (running, a spurt, its stops, Hulk's smash, Thor's strike), found by asking
+  // plan() at many moments: [look, state, k, px, shout] for RaceRunner's warm-up (h: its height on screen, px).
+  // reactions: instead, its frames when something hits it (thrown, shocked...), made after all the race's own frames.
+  const REACTIONS = ['h-glide', 'h-fall', 'h-down', 'h-pushup', 'h-crouch', 'h-shake', 'h-shock', 'run'];
+  function needs(look, h, dpr, reactions){
+    const H = HEROES[look - BASE], out = new Map();
+    if (!H) return [];
+    if (reactions) {
+      const px = h * ownSize(H, { moving: true }) / R.HEIGHT * dpr, list = [];
+      REACTIONS.forEach(st => { for (let k = 0; k < (R.COUNT[st] || 0); k++) list.push([H.look, st, k, px, false]); });
+      return list;
+    }
+    const add = (P, shout) => { if (!P || !P.st || !R.COUNT[P.st[0]]) return; const px = h * (P.scale || 1) / R.HEIGHT * dpr; out.set(P.look + '|' + P.st[0] + '|' + P.st[1] + '|' + Math.round(px / 20) + (shout ? '|s' : ''), [P.look, P.st[0], P.st[1], px, !!shout]); };
+    const go = (t, f, mt) => ({ t: t, moving: true, mt: mt, e: 0, dur: 1, step: t * 3.2, f: f, end: false, win: false, idle: false, hps: .3, slot: 0 });
+    const stop = (t, dur, smash) => ({ t: t, moving: false, mt: 0, e: t % dur, dur: dur, step: 0, f: 0, end: false, win: false, idle: false, hps: .3, slot: 0, smash: smash || null });
+    for (let i = 0; i < 48; i++) {
+      const t = i / 24;
+      add(plan(H, go(t, 1, .1 + t * .3))); add(plan(H, go(t, 1, 2 + t))); add(plan(H, go(t, 2.4, 2 + t)));   // (setting off, running, a spurt)
+      if (i < 16) add(plan(H, go(t, 1, 2 + t)), true);   // (shouting "Assemble!" as it sets off)
+      add(plan(H, stop(t, 1.9))); add(plan(H, stop(t, .9)));   // (stops, long and short)
+      if (i < 6) { const wait = { t: t * 2, moving: false, mt: 0, e: 0, dur: 1, step: 0, f: 0, end: false, win: false, idle: true, hps: .3, slot: 0 }; add(plan(H, wait)); add(plan(H, wait), true); }   // (waiting at the start, and shouting "Assemble!")
+      if (H.key === 'hulk') add(plan(H, stop(t, 1.9, { role: 'smash', hit: .5 })));
+      if (H.key === 'thor') add(plan(H, stop(t, 1.6, { role: 'thunder', hit: .3 })));
+      if (CAST[H.key]) add(plan(H, stop(t, 1.6, { role: 'cast', hit: .4, span: 1 })));
+    }
+    return [...out.values()];
+  }
+  function draw(c, P, x, y, h, dpr){
+    c.save();
+    const u = place(c, x, y, h, P), a0 = c.globalAlpha, fx = a0 > .5;   // (the race fades the others behind the winner: then without effects)
+    if (P.fxB && fx) P.fxB(c, u);
+    const px = h * (P.scale || 1) / R.HEIGHT * dpr;
+    if (P.ghosts && fx) (DETAIL < 1 ? P.ghosts.slice(0, 1) : P.ghosts).forEach(g => { c.save(); c.globalAlpha = a0 * g.alpha; c.translate(g.dx * HT, 0); frame(c, P.look, P.st[0], P.st[1], px, P.shout, P.prev); c.restore(); });   // (Loki's illusions)
+    c.globalAlpha = a0 * clamp(P.alpha, 0, 1);
+    if (P.alpha > .01) P.img = frame(c, P.look, P.st[0], P.st[1], px, P.shout, P.prev);
+    const ti = P.tint && P.img ? tinted(P.img, P.tint[0]) : null;
+    if (ti) { c.globalAlpha = a0 * P.tint[1]; c.drawImage(ti, U.BOX.x, U.BOX.y, U.BOX.w, U.BOX.h); }   // (a flash: shocked)
+    c.globalAlpha = a0;
+    if (P.fx && fx) P.fx(c, u);
+    c.restore();
+  }
+
+  // The winner's card: the hero showing off, over and over: moving (in place) for 2.6 s, then its stop.
+  function show(c, t, look, w, h){
+    const H = HEROES[look - BASE];
+    if (!H) return;
+    const a = t % 4.6, moving = a < 2.6, back = H.key === 'ant' || H.key === 'loki' ? 1.1 : 2;   // (tiny or gone: back sooner here)
+    const s = { t: t, moving: moving, mt: moving ? a : 0, e: moving ? 0 : a - 2.6, dur: back, step: t * 3, f: 1, end: false, win: false, idle: false, show: true };
+    const P = plan(H, s), ht = h * .5 / Math.max(1, P.scale * .85), sharp = c.getTransform ? Math.abs(c.getTransform().a) || 1 : 1;   // (the card's canvas pixels per CSS pixel)
+    P.lift = Math.min(P.lift, Math.max(0, (h * .84 - ht * P.scale * 1.15 - 4) / ht));   // stays inside the card
+    draw(c, P, w * (P.rot > 40 ? .46 : .5), h * .84, ht, sharp);
+  }
+
+  const isHero = look => look >= BASE && look < BASE + HEROES.length;
+  return { BASE: BASE, COUNT: HEROES.length, HEROES: HEROES, isHero: isHero, render: render, show: show, needs: needs, setDetail: d => { DETAIL = d; },
+    style: look => { const H = HEROES[look - BASE]; return H ? { bpm: H.bpm, label: H.label, fx: H.fx, tint: H.tint, music: H.music } : null; },
+    // what a hero is doing now (for checking): moving or stopped, and how it looks
+    state: tu => { const H = HEROES[tu.shell - BASE]; return H ? H.key + ':' + (tu.hs && tu.hs.moving ? 'moving' : 'stopped') : null; } };
+})();
+</script>

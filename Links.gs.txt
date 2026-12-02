@@ -1,0 +1,66 @@
+/**
+ * YOUR FOUR LINKS
+ *
+ * Deploy ONE time (Deploy > New deployment > Web app > Deploy) and copy the "Web app" link Google shows. Google makes it: it
+ * can't be typed. Paste it below. Your four links are that link with a word at the end (saveLinks writes them out for you):
+ *
+ *   <your link>?page=form       the registration form
+ *   <your link>?page=scanner    the door scanner, and a guest's e-ticket (the QR code on every ticket opens this one)
+ *   <your link>?page=admin      the admin page
+ *   <your link>?page=game       the guests' game
+ */
+
+// PASTE YOUR ONE LINK BETWEEN THE QUOTES (it starts with https://script.google.com/macros/s/AKfycb and ends in /exec).
+// Then save and publish a new version (or, without publishing: choose saveLinks at the top and press Run).
+const MY_LINK = 'https://script.google.com/macros/s/AKfycbzyetxNesF3WZw029DtR_DwdmAFvnocazcjrMFG2uoH3-hAnpsjBqKiaW0QcbN0RBgK/exec';
+
+const PAGES = ['form', 'scanner', 'admin', 'game'];
+// A link Google made: https://script.google.com/macros/s/AKfycb (then about 65 more letters and numbers) /exec
+const REAL_LINK = /^https:\/\/script\.google\.com\/macros\/s\/AKfycb[\w-]{30,}\/exec$/;
+
+// Run this ONCE after pasting the link (choose saveLinks, then Run). The Execution log shows your four links.
+function saveLinks() {
+  ownerOnly_();
+  const one = String(MY_LINK || '').trim().replace(/\?page=\w*$/, ''), out = {};
+  if (LINK_PAGE === 'all') {
+    if (!REAL_LINK.test(one)) {
+      throw new Error('MY_LINK is not a real link yet. Google makes it: Deploy > New deployment > Web app > Deploy, then copy the long "Web app" ' +
+        'link (it starts with https://script.google.com/macros/s/AKfycb and ends in /exec).');
+    }
+    PAGES.forEach(k => { out[k] = one; });
+  } else {
+    const wrong = PAGES.filter(k => { out[k] = String(LINKS[k] || '').trim(); return !REAL_LINK.test(out[k]); });
+    if (wrong.length) throw new Error('Not a real link yet: ' + wrong.join(', ') + '.');
+    if (new Set(PAGES.map(k => out[k])).size !== 4) throw new Error('Two of the links are the same. Each page has its own deployment and its own link.');
+  }
+  PropertiesService.getScriptProperties().setProperty('links', JSON.stringify(out));
+  const l = links_();
+  console.log('OK    Saved. YOUR FOUR LINKS:\n\nFORM\n' + l.form + '\n\nSCANNER\n' + l.scanner + '\n\nADMIN\n' + l.admin + '\n\nGAME\n' + l.game);
+}
+
+// The four links, each with its word: { form, scanner, admin, game } ({} while there is none; a made-up link is left out).
+// MY_LINK itself counts, so it is enough to have it in the published code; otherwise the ones saveLinks kept.
+function links_() {
+  const out = {};
+  try {
+    const l = JSON.parse(PropertiesService.getScriptProperties().getProperty('links') || '{}') || {};
+    const mine = LINK_PAGE === 'all' ? String(MY_LINK || '').trim().replace(/\?page=\w*$/, '') : '';
+    PAGES.forEach(k => {
+      const base = REAL_LINK.test(mine) ? mine : l[k];
+      if (REAL_LINK.test(base)) out[k] = base + '?page=' + k;
+    });
+  } catch (e) {}
+  return out;
+}
+
+// Before a ticket is made or emailed: its QR code needs the scanner's link.
+function needScannerLink_() {
+  if (!links_().scanner) throw new Error('The link is not saved yet. Paste it into Links.gs (MY_LINK) and run saveLinks once.');
+}
+
+/* ---------- leave the rest as it is ---------- */
+
+// 'all' = one deployment opens every page by the word in the link. Only for four separate deployments instead: the one page
+// this deployment opens ('form', 'scanner', 'admin' or 'game'), with their four links in LINKS.
+const LINK_PAGE = 'all';
+const LINKS = { form: '', scanner: '', admin: '', game: '' };

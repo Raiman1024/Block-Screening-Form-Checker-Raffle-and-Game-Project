@@ -1,0 +1,304 @@
+<!-- The e-ticket: shown on the reservation page after Reserve My Slot, and on the checker when a guest opens
+     their own QR. Both pages draw it the same way from here (included with include_('Ticket')). -->
+<style>
+  /* ---------- e-ticket ---------- */
+  /* the e-ticket is the ticket picture itself (the same one Save Ticket downloads) */
+  .eticket{position:relative;width:min(380px,100%);aspect-ratio:720/1920;margin:0 auto;overflow:hidden;
+    background:radial-gradient(ellipse 75% 35% at 50% 38%,rgba(120,165,85,.3),transparent 72%),#060d08;
+    box-shadow:0 18px 50px rgba(0,0,0,.6),0 0 40px rgba(110,170,80,.14)}
+  .eticket img{display:block;width:100%;height:100%;opacity:0;transition:opacity .6s ease}
+  .eticket.ready img{opacity:1}
+  .et-wait{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;
+    color:var(--muted);font-size:14px;transition:opacity .3s}
+  .eticket.ready .et-wait{opacity:0;pointer-events:none}
+  .et-wait .spin{width:30px;height:30px;border-radius:50%;border:3px solid var(--line-strong);border-top-color:var(--gold);
+    animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .et-actions{display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:20px}
+  button.save{padding:12px 26px;border-radius:12px;cursor:pointer;border:1px solid rgba(212,173,85,.7);background:rgba(212,173,85,.08);
+    color:var(--gold-hi);font-family:Oswald,sans-serif;font-weight:500;font-size:15px;letter-spacing:.2em;text-transform:uppercase;
+    transition:background .15s}
+  button.save:hover{background:rgba(212,173,85,.16)}
+  button.save:disabled{opacity:.6;cursor:wait}
+</style>
+<script>
+(() => {   // its own scope, so it also works in the staff checker (which swaps its pages in place)
+  // Pages that include this file call showTicket(r) (and loadArt() early); CFG is the page's settings.
+  const $ = s => document.querySelector(s);
+  // e-ticket: the QR code holds the ticket-check link the server sends back (r.qr)
+  let ticket = null;
+  function qrFor(text){
+    if (typeof qrcode !== 'function') return null;
+    try { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q; } catch (e) { return null; }
+  }
+  // The QR maker loads in the background; give it a moment if it is not there yet.
+  function qrReady(){
+    return new Promise(done => {
+      const t0 = Date.now();
+      (function wait(){ typeof qrcode === 'function' || Date.now() - t0 > 5000 ? done() : setTimeout(wait, 100); })();
+    });
+  }
+  // The e-ticket on the page is the ticket picture itself, so it looks exactly like the one saved and emailed.
+  let ticketUrl = '';
+  // Returns a promise of the picture (a JPEG data URL), so the reservation page can email that same picture.
+  function showTicket(r){
+    ticket = r;
+    return qrReady().then(() => ticketImage(r)).then(url => {
+      ticketUrl = url;
+      const img = $('#etImg');
+      img.alt = 'E-ticket for ' + r.name + ', ' + r.company.replace(/\.$/, '') +
+                ', reservation number ' + r.ref;
+      img.onload = () => $('#eticket').classList.add('ready');
+      img.src = url;
+      $('#save').disabled = false;
+      return url;
+    });
+  }
+
+  // The picture behind the e-ticket (TicketArt file), asked for once.
+  let art = null;
+  function loadArt(){
+    if (!art) art = new Promise(done => google.script.run
+      .withSuccessHandler(src => done(src || ''))
+      .withFailureHandler(() => done(''))
+      .getTicketArt());
+    return art;
+  }
+  function artImage(){
+    return loadArt().then(src => new Promise(done => {
+      if (!src) return done(null);
+      const im = new Image();
+      im.onload = () => done(im); im.onerror = () => done(null);
+      im.src = src;
+    }));
+  }
+
+  // The film's logo picture (FilmLogo file): the one already on the page, or asked for once. null = write the name.
+  let filmLogo = null;
+  function filmLogoImage(){
+    const onPage = document.querySelector('img[data-film]');
+    if (onPage) return (onPage.complete ? Promise.resolve() : new Promise(done => { onPage.onload = onPage.onerror = done; }))
+      .then(() => onPage.naturalWidth ? onPage : null);
+    if (!filmLogo) filmLogo = new Promise(done => google.script.run
+      .withSuccessHandler(src => {
+        if (!src) return done(null);
+        const im = new Image();
+        im.onload = () => done(im); im.onerror = () => done(null);
+        im.src = src;
+      })
+      .withFailureHandler(() => done(null))
+      .getFilmLogo());
+    return filmLogo;
+  }
+
+  // The partner logos (Sponsors file), asked for once, for the row at the foot of the ticket. None: no row.
+  let sponsors = null;
+  function sponsorImages(){
+    if (!sponsors) sponsors = new Promise(done => {
+      const load = list => Promise.all((Array.isArray(list) ? list : []).filter(s => s && s.src).map(s => new Promise(ok => {
+        const im = new Image();
+        im.onload = () => ok(im); im.onerror = () => ok(null);
+        im.src = s.src;
+      }))).then(a => done(a.filter(Boolean)));
+      try { google.script.run.withSuccessHandler(load).withFailureHandler(() => done([])).getSponsors(); } catch (e) { done([]); }
+    });
+    return sponsors;
+  }
+
+  // The ticket's background: one of the pictures in the TicketBackgrounds file. A guest always gets the same one (picked by
+  // their reservation number), so the phone, the email and the saved ticket match; CFG.ticketBackground 'random' picks anew
+  // every time the ticket is drawn. No pictures there: the TicketArt picture.
+  let bgCount = null;
+  const bgCache = {};
+  function bgImage(r){
+    if (bgCount === null) bgCount = new Promise(done => {
+      try { google.script.run.withSuccessHandler(n => done(Number(n) || 0)).withFailureHandler(() => done(0)).getTicketBackgroundCount(); } catch (e) { done(0); }
+    });
+    return bgCount.then(n => {
+      if (!n) return artImage();
+      let pick = 2166136261;   // the reservation number, well mixed, so the pictures come up about equally often
+      for (const ch of String(r.ref || '')) pick = Math.imul(pick ^ ch.charCodeAt(0), 16777619);
+      pick ^= pick >>> 15; pick = Math.imul(pick, 2246822507); pick ^= pick >>> 13; pick >>>= 0;
+      if (window.CFG && CFG.ticketBackground === 'random') pick = Math.floor(Math.random() * 1e9);
+      const i = pick % n;
+      if (!bgCache[i]) bgCache[i] = new Promise(done => google.script.run
+        .withSuccessHandler(bg => {
+          const src = bg && (bg.src || bg);
+          if (!src || typeof src !== 'string') return done(null);
+          const im = new Image(); im.onload = () => done(im); im.onerror = () => done(null); im.src = src;
+          im.focus = Number(bg.focus) || 0;   // which part of the picture to show: 0 = its top, 1 = its bottom
+        })
+        .withFailureHandler(() => done(null))
+        .getTicketBackground(i));
+      return bgCache[i].then(im => im || artImage());
+    });
+  }
+
+  // The colour of a picture's light (its bright, colourful parts), as a hue 0-360: the whole ticket takes it on.
+  function lightHue(im){
+    try {
+      const w = 48, h = Math.max(1, Math.round(48 * im.naturalHeight / im.naturalWidth)), c = document.createElement('canvas');
+      c.width = w; c.height = h; const x = c.getContext('2d'); x.drawImage(im, 0, 0, w, h);
+      const d = x.getImageData(0, 0, w, h).data; let sx = 0, sy = 0, wt = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx ? (mx - mn) / mx : 0;
+        if (mx < .35 || sat < .3) continue;
+        let hue = mx === mn ? 0 : mx === r ? ((g - b) / (mx - mn)) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4;
+        hue *= Math.PI / 3; const k = mx * sat * mx;
+        sx += Math.cos(hue) * k; sy += Math.sin(hue) * k; wt += k;
+      }
+      if (wt < 1) return 130;
+      return (Math.atan2(sy, sx) * 180 / Math.PI + 360) % 360;
+    } catch (e) { return 130; }
+  }
+
+  // Save Ticket: draws the same ticket as a picture and downloads it.
+  // The look: simple, like a film poster made personal. The guest's background picture fills the top, the film logo sits
+  // across its foot, then the guest's name in big letters, two short lines (TICKET_LINE_1 and 2), the QR code on a white
+  // card with the reservation number, and the partner logos. Everything glows in the picture's own colour.
+  async function ticketImage(r){
+    // the ticket text uses Saira, extra wide and bold: the closest free match to the Avengers: Doomsday lettering
+    try { await Promise.all(['800 40px Saira', '600 18px Saira'].map(f => document.fonts.load(f))); await document.fonts.ready; } catch (e) {}
+    const W = 720, H = 1920, c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    const [pic, film, partners] = await Promise.all([bgImage(r), filmLogoImage(), sponsorImages()]);
+    const AV = 'Saira, "Arial Black", sans-serif', MONO = 'Consolas, Menlo, "Courier New", monospace';
+    const hue = pic ? lightHue(pic) : 130;
+    const ACC = 'hsl(' + hue + ',90%,64%)', VALUE = 'hsl(' + hue + ',95%,80%)';
+    const GLOW = a => 'hsla(' + hue + ',95%,58%,' + a + ')';
+    const ev = (window.CFG && CFG.event) || {};
+    let seed = 7; for (const ch of String(r.ref)) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+    const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+    const setFont = f => { g.font = f; if ('fontStretch' in g) g.fontStretch = 'expanded'; };   // setting font resets the width
+    const text = (s, font, color, y, o) => {   // centred, shrinks to fit o.max
+      o = o || {}; let size = +font.match(/(\d+)px/)[1];
+      if ('letterSpacing' in g) g.letterSpacing = (o.sp || 0) + 'px'; setFont(font);
+      while (g.measureText(s).width > (o.max || W - 100) && size > 11) { size -= 2; setFont(font.replace(/\d+px/, size + 'px')); }
+      g.textAlign = 'center'; g.shadowColor = o.glow || 'rgba(0,0,0,.85)'; g.shadowBlur = o.blur == null ? 14 : o.blur;
+      g.fillStyle = color; g.fillText(s, W / 2, y); g.shadowBlur = 0;
+      if ('letterSpacing' in g) g.letterSpacing = '0px';
+      return size;
+    };
+
+    // ---------- the picture ----------
+    const HERO = 1100;
+    g.fillStyle = '#030405'; g.fillRect(0, 0, W, H);
+    if (pic) {
+      // behind everything: the same picture over the whole ticket, blurred and dark, so its colour runs to the bottom
+      const k = Math.max(W / pic.naturalWidth, H / pic.naturalHeight), bw = pic.naturalWidth * k, bh = pic.naturalHeight * k;
+      g.save(); if ('filter' in g) g.filter = 'blur(28px) brightness(.34) saturate(1.3)';
+      g.drawImage(pic, (W - bw) / 2, (H - bh) / 2, bw, bh); g.restore();
+      // the picture itself, full width and sharp, fading into the blur at its foot. Its focus point (0 = its top, 1 = its
+      // bottom) goes near the middle of the clear part; a picture shorter than that is shown whole under the logo, fading in
+      // at its top too (never zoomed, which would blur a small picture)
+      const H2 = HERO, ph = pic.naturalHeight * W / pic.naturalWidth, focus = pic.focus || 0;
+      const y0 = ph >= H2 ? Math.max(H2 - ph, Math.min(0, 430 - focus * ph)) : Math.max(0, Math.min(H2 - ph, 430 - focus * ph));
+      const top = document.createElement('canvas'); top.width = W; top.height = H2;
+      const t = top.getContext('2d');
+      if ('filter' in t) t.filter = 'contrast(1.1) saturate(1.15)';
+      t.drawImage(pic, 0, y0, W, ph); t.filter = 'none';
+      t.globalCompositeOperation = 'destination-in';
+      const f0 = Math.max(0, y0), f1 = Math.min(y0 + ph, H2), fade = t.createLinearGradient(0, f0, 0, f1);
+      fade.addColorStop(0, y0 > 0 ? 'rgba(0,0,0,0)' : '#000'); fade.addColorStop(y0 > 0 ? .16 : 0, '#000');
+      fade.addColorStop(.7, '#000'); fade.addColorStop(1, 'rgba(0,0,0,0)');
+      t.fillStyle = fade; t.fillRect(0, 0, W, H2);
+      g.drawImage(top, 0, 0);
+    }
+    // shade: a little at the top for the logo, clear over the picture, deep for the film logo, then easing off over the
+    // blurred picture below, with no line where the picture ends
+    const shade = g.createLinearGradient(0, 0, 0, H);
+    [[0, .7], [130, .1], [220, 0], [640, 0], [820, .45], [960, .8], [HERO, .84], [1320, .62], [H, .58]].forEach(([y, a]) => shade.addColorStop(y / H, 'rgba(3,4,5,' + a + ')'));
+    g.fillStyle = shade; g.fillRect(0, 0, W, H);
+    const vig = g.createRadialGradient(W / 2, 470, 240, W / 2, 470, 700);   // a soft vignette, like a film frame
+    vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(0,0,0,.5)');
+    g.fillStyle = vig; g.fillRect(0, 0, W, H);   // the whole ticket, so there is no edge where the picture ends
+    const img = g.getImageData(0, 0, W, H), px = img.data;   // a light film grain (the QR code comes later, clean)
+    for (let i = 0; i < px.length; i += 4) { const n = (rnd() - .5) * 12; px[i] += n; px[i + 1] += n; px[i + 2] += n; }
+    g.putImageData(img, 0, 0);
+
+    // ---------- the screening's logo, small, at the top ----------
+    const logo = document.querySelector('img[data-logo]');
+    if (logo && logo.naturalWidth) { const lw = 170, lh = lw * logo.naturalHeight / logo.naturalWidth; g.shadowColor = 'rgba(0,0,0,.9)'; g.shadowBlur = 18; g.drawImage(logo, (W - lw) / 2, 40, lw, lh); g.shadowBlur = 0; }
+
+    // ---------- the film logo, big, across the foot of the picture, in a soft glow of the picture's colour ----------
+    const fTop = 846, fW = 640, fH = 214, fMid = fTop + fH / 2;
+    g.globalCompositeOperation = 'lighter';
+    const flare = g.createRadialGradient(W / 2, fMid, 0, W / 2, fMid, W * .6);
+    flare.addColorStop(0, GLOW(.34)); flare.addColorStop(.4, GLOW(.1)); flare.addColorStop(1, 'rgba(0,0,0,0)');
+    g.save(); g.translate(W / 2, fMid); g.scale(1, .16); g.translate(-W / 2, -fMid); g.fillStyle = flare; g.fillRect(0, fMid - W, W, W * 2); g.restore();
+    g.globalCompositeOperation = 'source-over';
+    text('AN EXCLUSIVE BLOCK SCREENING', '600 15px ' + AV, '#e6edef', fTop - 6, { sp: 7, blur: 12 });
+    if (film) {
+      const s = Math.min(fW / film.naturalWidth, fH / film.naturalHeight), fw = film.naturalWidth * s, fh = film.naturalHeight * s;
+      g.shadowColor = 'rgba(0,0,0,.9)'; g.shadowBlur = 22; g.drawImage(film, (W - fw) / 2, fTop + 8 + (fH - fh) / 2, fw, fh); g.shadowBlur = 0;
+    } else {
+      const silver = g.createLinearGradient(0, fMid - 30, 0, fMid + 20);
+      [[0, '#ffffff'], [.45, '#e4e9e2'], [.56, '#9ea89b'], [1, '#f6f8f4']].forEach(([at, col]) => silver.addColorStop(at, col));
+      text((ev.film || 'Block Screening').toUpperCase(), '800 56px ' + AV, silver, fMid + 20, { max: W - 110 });
+    }
+
+    // ---------- the guest, big ----------
+    const line = g.createLinearGradient(W / 2 - 150, 0, W / 2 + 150, 0);   // a short glowing line under the film logo
+    [[0, GLOW(0)], [.5, ACC], [1, GLOW(0)]].forEach(([at, col]) => line.addColorStop(at, col));
+    g.fillStyle = line; g.shadowColor = GLOW(.9); g.shadowBlur = 12; g.fillRect(W / 2 - 150, 1098, 300, 2); g.shadowBlur = 0;
+    text(String(r.name || '').toUpperCase(), '800 50px ' + AV, '#ffffff', 1180, { max: W - 90, glow: GLOW(.45), blur: 22 });
+    text(String(r.company || '').replace(/\.$/, '').toUpperCase(), '600 20px ' + AV, 'rgba(225,232,234,.8)', 1222, { sp: 2, blur: 8 });
+    // The two lines under the name (they used to be the date and time, and the place). Change the words here.
+    const TICKET_LINE_1 = 'YOUR SEAT IS RESERVED', TICKET_LINE_2 = 'GRAB YOUR POPCORN  ·  ENJOY THE SHOW';
+    if (TICKET_LINE_1) text(TICKET_LINE_1, '800 24px ' + AV, VALUE, 1290, { glow: GLOW(.6), max: W - 90 });
+    if (TICKET_LINE_2) text(TICKET_LINE_2, '600 18px ' + AV, 'rgba(225,232,234,.75)', 1326, { sp: 2, blur: 8, max: W - 90 });
+
+    // ---------- the QR code on a white card, the reservation number under it ----------
+    const q = qrFor(r.qr), card = 336, cx = (W - card) / 2, cy = 1384, rad = 22;
+    g.beginPath(); g.moveTo(cx + rad, cy); g.arcTo(cx + card, cy, cx + card, cy + card, rad); g.arcTo(cx + card, cy + card, cx, cy + card, rad);
+    g.arcTo(cx, cy + card, cx, cy, rad); g.arcTo(cx, cy, cx + card, cy, rad); g.closePath();
+    g.fillStyle = '#ffffff'; g.shadowColor = GLOW(.7); g.shadowBlur = 40; g.fill(); g.shadowBlur = 0;
+    const box = 300, bx = (W - box) / 2, by = cy + (card - box) / 2;
+    if (q) {   // whole pixels only, and each run of dark squares as one block: no seams between them
+      const n = q.getModuleCount(), s = Math.floor((box - 16) / n), off = Math.round((box - s * n) / 2);
+      g.fillStyle = '#05070a';
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        if (!q.isDark(y, x)) continue;
+        let e = x; while (e + 1 < n && q.isDark(y, e + 1)) e++;
+        g.fillRect(bx + off + x * s, by + off + y * s, (e - x + 1) * s, s); x = e;
+      }
+    } else {
+      text(r.ref, '800 34px ' + AV, '#05070a', by + box / 2 + 12, { blur: 0 });
+    }
+    text(r.ref, '700 26px ' + MONO, '#ffffff', cy + card + 48, { sp: 6, glow: GLOW(.6) });
+    text('SHOW THIS AT THE ENTRANCE', '600 13px ' + MONO, 'rgba(225,232,234,.6)', cy + card + 76, { sp: 4, blur: 0 });
+
+    // ---------- the partner logos, small, at the foot ----------
+    if (partners.length) {
+      const gap = 30, mid = 1868, roots = partners.map(im => Math.sqrt(im.naturalWidth / im.naturalHeight));
+      const k = Math.min((W - 120 - gap * (partners.length - 1)) / roots.reduce((a, b) => a + b, 0), 34 * Math.min(...roots));
+      let x = (W - k * roots.reduce((a, b) => a + b, 0) - gap * (partners.length - 1)) / 2;
+      g.globalAlpha = .9;
+      partners.forEach((im, i) => {
+        const w = k * roots[i], h = k / roots[i];
+        g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 10; g.drawImage(im, x, mid - h / 2, w, h); g.shadowBlur = 0;
+        x += w + gap;
+      });
+      g.globalAlpha = 1;
+    }
+
+    // ---------- a thin glowing edge ----------
+    g.strokeStyle = GLOW(.55); g.lineWidth = 2; g.shadowColor = GLOW(.7); g.shadowBlur = 12;
+    g.beginPath(); g.moveTo(32, 12); g.arcTo(W - 12, 12, W - 12, H - 12, 22); g.arcTo(W - 12, H - 12, 12, H - 12, 22); g.arcTo(12, H - 12, 12, 12, 22); g.arcTo(12, 12, W - 12, 12, 22); g.closePath(); g.stroke(); g.shadowBlur = 0;
+    return c.toDataURL('image/jpeg', 0.88);   // a photo: JPEG keeps the file small for phones
+  }
+  const save = $('#save');   // the admin page has no Save Ticket button
+  if (save) save.addEventListener('click', () => {
+    if (!ticketUrl) return;
+    const a = document.createElement('a');
+    a.href = ticketUrl; a.download = 'e-ticket-' + ticket.ref + '.jpg';
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+  window.showTicket = showTicket;
+  window.loadArt = loadArt;
+  window.sponsorImages = sponsorImages;   // (the race on the admin page puts the same logos on its boards)
+  // Only the picture (a JPEG data URL), for the admin page: it is emailed when a reservation is approved.
+  window.ticketPicture = r => qrReady().then(() => ticketImage(r));
+})();
+</script>
